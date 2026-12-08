@@ -213,27 +213,45 @@ MACD_SIGNAL_PERIOD=9
 
 ---
 
-## 7. How to Run with Docker Compose
+## 7. How to Run with Docker Compose (Recommended Default)
 
-Start all seven services (including Celery Beat):
+Always start the full application stack (PostgreSQL, Redis, FastAPI Backend, Celery Worker, Celery Beat, React Frontend, and Nginx) using Docker Compose:
 
-```bash
-docker compose up --build
-```
+1. **Ensure environment configuration exists:**
+   ```bash
+   cp .env.example .env
+   ```
+   *(Skip if `.env` is already present.)*
+
+2. **Build and start all seven services:**
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. **Apply Alembic database migrations to PostgreSQL:**
+   ```bash
+   docker compose exec backend alembic upgrade head
+   ```
+   *(Run this on first startup and whenever new migrations are added.)*
+
+4. **Verify all containers are healthy:**
+   ```bash
+   docker compose ps
+   ```
 
 Services started:
 - `http://localhost/` — Application via Nginx reverse proxy gateway
 - `http://localhost/api/v1/health` — Backend API health check via gateway
 - `http://localhost/api/v1/docs` — Interactive OpenAPI / Swagger UI
-- `postgres:5432` — PostgreSQL 15 database
-- `redis:6379` — Redis cache and Celery message broker
+- `postgres:5432` — PostgreSQL 15 database (`postgres_data` persistent volume)
+- `redis:6379` — Redis cache and Celery message broker (`redis_data` persistent volume)
 - `celery-worker` — Celery background task worker for async execution
 - `celery-beat` — Celery periodic scheduler for market data refresh
 
-To stop all services:
-```bash
-docker compose down
-```
+Useful management commands:
+- View logs: `docker compose logs -f` (or `docker compose logs -f backend celery-worker`)
+- Stop all services (preserving database volume): `docker compose down`
+- Stop and reset database/Redis volumes: `docker compose down -v`
 
 ---
 
