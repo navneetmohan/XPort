@@ -1,7 +1,7 @@
 """Add asset_class to market_data and ema_50, market_data_id to engineered_features
 
 Revision ID: 0004_add_asset_class_and_ema50
-Revises: 0003_add_engineered_features_and_recommendations_tables
+Revises: 0003_engineered_features_recs
 Create Date: 2026-10-01 07:30:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = "0004_add_asset_class_and_ema50"
-down_revision: Union[str, None] = "0003_add_engineered_features_and_recommendations_tables"
+down_revision: Union[str, None] = "0003_engineered_features_recs"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

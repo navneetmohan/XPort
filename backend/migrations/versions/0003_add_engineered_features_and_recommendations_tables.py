@@ -1,6 +1,6 @@
 """Add engineered_features and portfolio_recommendations tables
 
-Revision ID: 0003_add_engineered_features_and_recommendations_tables
+Revision ID: 0003_engineered_features_recs
 Revises: 0002_add_market_data_table
 Create Date: 2026-09-30 22:30:00.000000
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = "0003_add_engineered_features_and_recommendations_tables"
+revision: str = "0003_engineered_features_recs"
 down_revision: Union[str, None] = "0002_add_market_data_table"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
