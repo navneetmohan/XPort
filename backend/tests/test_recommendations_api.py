@@ -64,7 +64,7 @@ def test_run_portfolio_optimization_celery_task(mock_session_local, db_session: 
         pop_size=20,
         generations=20,
         recommendation_id="rec-celery-test-1",
-    )
+    )  
     assert result["status"] == "success"
     assert result["algorithm"] == "NSGA-II"
 
