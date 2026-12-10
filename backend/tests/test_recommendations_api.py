@@ -6,8 +6,10 @@ from app.core.tasks import run_portfolio_optimization_task
 from app.repositories.recommendation_repository import RecommendationRepository
 
 
-def test_submit_recommendation_with_payload(client: TestClient):
+@patch("app.api.v1.endpoints.recommendations.run_portfolio_optimization_task.delay")
+def test_submit_recommendation_with_payload(mock_task, client: TestClient):
     """Verify submitting a POST recommendation with JSON payload dispatches job and returns 202 Accepted."""
+    mock_task.return_value.id = "rec-task-uuid-123"
     payload = {
         "symbols": ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS"],
         "pop_size": 20,
@@ -16,10 +18,11 @@ def test_submit_recommendation_with_payload(client: TestClient):
     response = client.post("/api/v1/recommendations", json=payload)
     assert response.status_code == 202
     data = response.json()
-    assert "task_id" in data
+    assert data["task_id"] == "rec-task-uuid-123"
     assert "recommendation_id" in data
     assert data["status"] == "PENDING"
     assert data["symbols"] == ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS"]
+    mock_task.assert_called_once()
 
 
 def test_get_recommendation_status_endpoint(client: TestClient, db_session: Session):
