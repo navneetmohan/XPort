@@ -1,408 +1,294 @@
 # XPort — Explainable Multi-Objective Portfolio Optimization Framework
 
-> **Current milestone: Functional Market Data & Feature Engineering Pipeline**  
-> Stage 1 (Foundation), Stage 2 (Market Data Acquisition), Stage 3 (Data Preprocessing & Feature Engineering), and Stage 4 (Database Schema & Repository Layer) are fully operational and verified.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.4-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Celery](https://img.shields.io/badge/Celery-5.3%2B-37814A?logo=celery&logoColor=white)](https://docs.celeryq.dev/)
+[![pymoo](https://img.shields.io/badge/pymoo-NSGA--II-orange)](https://pymoo.org/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+
+**An Explainable Multi-Objective Portfolio Optimization Framework for Personalized Investment Planning**
+
+Repository: [https://github.com/navneetmohan/XPort](https://github.com/navneetmohan/XPort)
 
 ---
 
-## 1. Overview
+## 1. Project Overview
 
-**XPort** is an explainable, multi-objective portfolio optimization platform designed for personalized investment planning for retail investors. Traditional portfolio tools often reduce asset allocation to simplistic single-metric trade-offs (such as Markowitz mean-variance optimization) and function as opaque black boxes.
+**XPort** is a full-stack decision-support platform for retail investment planning. Traditional portfolio allocation tools typically rely on single-objective or mean-variance heuristics (such as Markowitz optimization) and operate as opaque black boxes, offering little insight into why specific assets or weights are recommended.
 
 XPort addresses these limitations by:
-1. Formulating asset allocation as a **multi-objective optimization problem** using the **NSGA-II** evolutionary algorithm to balance five key financial objectives:
-   - Maximizing expected return
-   - Minimizing portfolio risk (variance/volatility)
-   - Improving liquidity
-   - Minimizing tax impact
-   - Preserving purchasing power against inflation
-2. Rendering **Pareto-optimal solution frontiers** allowing retail investors to explore trade-offs intuitively.
-3. Providing **Explainable AI (XAI)** by pairing recommendations with **SHAP** feature-attribution analyses (derived from indicators like SMA, EMA, RSI, MACD) and a **rule-based explanation engine** that translates quantitative scores into plain-language rationale.
-4. Supplying a **scheduled data pipeline** driven by Celery Beat and Yahoo Finance with robust data preprocessing, data-quality auditing, and technical indicator engineering persisted in PostgreSQL.
+- **Multi-Objective Optimization:** Formulating asset allocation with the **NSGA-II** evolutionary algorithm to generate Pareto-optimal trade-offs across competing financial goals rather than a single rigid weighting.
+- **Automated Market Data & Feature Engineering:** Acquiring historical OHLCV data, validating data quality, and computing technical indicators (SMA, EMA, Wilder's RSI, MACD, daily returns, and rolling volatility) without look-ahead leakage.
+- **Explainable AI (XAI) *(Planned)*:** Pairing portfolio recommendations with **SHAP** feature attributions and rule-based natural-language rationales so retail investors can understand the drivers behind each allocation.
+
+> **Current Development Snapshot:** The project foundation, market data acquisition pipeline, data preprocessing, technical feature engineering, PostgreSQL/Alembic persistence (with SQLite fallback), Celery/Redis task orchestration, and a 3-objective NSGA-II optimizer (`PortfolioOptimizer`) are implemented. User authentication, investor profile persistence, SHAP explainability, historical backtesting, what-if simulation, and production monitoring remain planned or exist as UI/API placeholders.
 
 ---
 
-## 2. System Architecture
+## 2. Core Objectives
 
-### High-Level Architecture
-```
-                                [ Retail Investor ]
-                                         │
-                                         ▼
-                               [ Nginx Reverse Proxy ]
-                                   (Port 80 Gateway)
-                                         │
-                 ┌───────────────────────┴───────────────────────┐
-                 │                                               │
-                 ▼                                               ▼
-         [ React Frontend ]                              [ FastAPI Backend ]
-       (Vite + TS + Zustand)                            (REST API & Gateway)
-                 │                                               │
-           (Static / SPA)                                ┌───────┴────────┐
-                                                         ▼                ▼
-                                                  [ PostgreSQL ]    [ Redis Broker ]
-                                                 (Data Storage)      │          │
-                                                                     │          │
-                                                                     ▼          ▼
-                                                             [ Celery Worker ] [ Celery Beat ]
-```
+| Objective | Status | Current Implementation Notes |
+| :--- | :--- | :--- |
+| **Market Data Analysis & Technical Indicators** | **Completed** | Yahoo Finance ingestion, `DataPreprocessor` quality checks, and `FeatureEngineeringService` (SMA 20/50, EMA 20/50, RSI-14, MACD 12/26/9, returns, volatility). |
+| **Multi-Objective Portfolio Optimization (NSGA-II)** | **Partially Implemented** | `PortfolioOptimizer` (`pymoo` NSGA-II) optimizes **3 objectives** (expected return, volatility, liquidity) on persisted features. The full 5-objective formulation (adding tax impact and inflation preservation) and user-constraint binding are planned. |
+| **Portfolio Visualization & Decision Support** | **Partially Implemented** | Live `MarketDataPipelineView` on the Dashboard displays pipeline status, OHLCV tables, and technical indicators. Interactive Pareto frontier plots and allocation charts are placeholders. |
+| **Personalized Portfolio Recommendations** | **Partially Implemented** | Asynchronous `POST /api/v1/recommendations` and `GET /api/v1/recommendations/{task_id}` run NSGA-II and persist JSON results, but are not yet linked to authenticated user profiles. |
+| **SHAP-Based Explainability** | **Planned** | Intended `shap` attribution and rule-based explanation generator are not yet implemented (`GET /api/v1/recommendations/{id}/explanation` returns HTTP `501`). |
 
-### Scheduled Market Data & Feature Pipeline
-```
-Celery Beat (Periodic Schedule) / FastAPI POST /refresh
-                    │
-                    ▼
-          Market Data Service
-                    │
-                    ▼
-          Yahoo Finance API (OHLCV)
-                    │
-                    ▼
-       Data Preprocessor & Quality Audit
-       (Sorting, Deduplication, Bounds, Trading Gap Checks)
-                    │
-                    ▼
-       Feature Engineering Service
-       (SMA-20/50, EMA-20/50, Wilder's RSI-14, MACD 12/26/9, Returns, Volatility)
-                    │
-                    ▼
-          PostgreSQL Storage
-       (market_data & engineered_features tables)
+---
+
+## 3. Technology Stack
+
+Only technologies verified in [backend/requirements.txt](backend/requirements.txt), [backend/pyproject.toml](backend/pyproject.toml), [frontend/package.json](frontend/package.json), and [docker-compose.yml](docker-compose.yml) are listed below:
+
+| Category | Technologies in Repository |
+| :--- | :--- |
+| **Frontend** | React 18, TypeScript 5.4, Vite 5, React Router DOM 6, Zustand 4.5, Lucide React |
+| **Backend** | Python 3.10+, FastAPI, Uvicorn, Pydantic v2, Pydantic Settings, HTTPX |
+| **Database** | PostgreSQL 15 (`postgres:15-alpine`), SQLAlchemy 2.0, Alembic 1.13+, `psycopg2-binary`, SQLite (standalone local fallback) |
+| **Optimization** | `pymoo` (NSGA-II multi-objective evolutionary algorithm), NumPy |
+| **Data Engineering** | `yfinance` (Yahoo Finance OHLCV), `pandas`, PyYAML (`config/instruments.yaml`) |
+| **Background Processing** | Celery 5.3+ (Worker & Beat scheduler), Redis 7 (`redis:7-alpine`) |
+| **AI / Machine Learning** | *Planned* (`shap` and ML explainability dependencies are not yet installed) |
+| **Infrastructure & Deployment** | Docker, Docker Compose, Nginx reverse proxy, GitHub Actions CI (`.github/workflows/`) |
+| **Testing** | Pytest, `pytest-asyncio`, Vitest, React Testing Library, JSDOM |
+| **Monitoring** | *Planned* (Prometheus/Grafana/Flower planned for Stage 12; basic `/api/v1/health` probe implemented) |
+
+---
+
+## 4. System Architecture
+
+The diagram below illustrates the intended end-to-end XPort architecture and clearly distinguishes **implemented** components from **partially implemented** and **planned** components:
+
+```mermaid
+flowchart TB
+    User["Retail Investor (Browser)"] --> Nginx["Nginx Reverse Proxy (Port 80) [Implemented]"]
+    Nginx -->|"/*"| Frontend["React + TypeScript + Zustand SPA [Partially Implemented]"]
+    Nginx -->|"/api/*"| Backend["FastAPI Backend (REST API) [Partially Implemented]"]
+
+    subgraph Pipeline["Market Data & Feature Pipeline [Implemented]"]
+        Beat["Celery Beat (Cron: 0 12 * * 1-5)"] --> Worker["Celery Worker / Local Fallback"]
+        Backend -->|"POST /market-data/refresh"| Worker
+        Worker --> YF["YahooFinanceService (yfinance)"]
+        YF --> Prep["DataPreprocessor (Quality Audit)"]
+        Prep --> Feat["FeatureEngineeringService (SMA, EMA, RSI, MACD)"]
+        Feat --> DB[("PostgreSQL 15 / SQLite Fallback")]
+    end
+
+    subgraph Optimization["Optimization & XAI Pipeline"]
+        Backend -->|"POST /recommendations"| Orch["Recommendation Orchestrator [Partially Implemented]"]
+        Orch --> Redis[("Redis 7 Broker [Implemented]")]
+        Redis --> NSGA["NSGA-II Engine (pymoo: 3/5 Objectives) [Partially Implemented]"]
+        NSGA --> DB
+        NSGA -.->|"Planned"| SHAP["SHAP Explainability & Rules [Planned]"]
+        SHAP -.-> DB
+    end
 ```
 
 ---
 
-## 3. Monorepo Repository Structure
+## 5. Current Development Status
 
-```
+Status classifications reflect direct inspection of the codebase rather than roadmap projections:
+
+| Module | Current Status | Description |
+| :--- | :--- | :--- |
+| **Project Foundation & Repository Structure** | **Completed** | Monorepo layout (`backend/`, `frontend/`, `config/`, `nginx/`, `docs/`, `tests/`), CI workflows (`.github/workflows/`), and environment templates. |
+| **Financial Market Data Acquisition** | **Completed** | `YahooFinanceService`, `MarketDataService`, `DataPreprocessor` (sorting, deduplication, OHLC bounds, gap checks), and curated universe in `config/instruments.yaml`. |
+| **Feature Engineering** | **Completed** | `FeatureEngineeringService` computing SMA (20, 50), EMA (20, 50), Wilder's RSI (14), MACD (12, 26, 9), daily return, and rolling volatility without look-ahead leakage. |
+| **Database Integration** | **Partially Implemented** | SQLAlchemy models and Alembic migrations (`0001`–`0004`) exist for `market_data`, `engineered_features`, and `portfolio_recommendations`, with automatic SQLite fallback (`xport_local.db`). `users` and `investor_profiles` tables are not yet created. |
+| **Celery & Redis Integration** | **Partially Implemented** | Celery worker, Beat schedule (`0 12 * * 1-5`), `refresh_market_data_task`, `sync_market_data_task`, and `run_portfolio_optimization_task` are implemented with FastAPI `BackgroundTasks` fallback when Redis is offline. |
+| **API Development** | **Partially Implemented** | Health, market-data, features, and recommendation submission/status endpoints are operational; `/api/v1/profiles/*`, `/api/v1/whatif/*`, `/recommendations/{id}/explanation`, and `/recommendations/{id}/backtest` return HTTP `501`. |
+| **NSGA-II Optimization** | **Partially Implemented** | `PortfolioOptimizer` (`pymoo` NSGA-II) optimizes 3 objectives (expected return, volatility, liquidity) using persisted features. Tax impact, inflation preservation, and investor-profile constraints are not yet integrated. |
+| **Backend Implementation** | **Partially Implemented** | Core FastAPI app, repositories, market-data/feature services, and optimizer service are implemented; profile service and auth middleware are not yet built. |
+| **Frontend Implementation** | **Partially Implemented** | React + Vite + Zustand routing and `MarketDataPipelineView` are functional; `Profile`, `Login`, `Explainability`, `Backtesting`, and `WhatIf` pages use mock/static data. |
+| **Portfolio Visualization** | **Partially Implemented** | Live pipeline metrics, OHLCV inspection modal, and technical feature modal work; interactive Pareto frontier scatter plots and allocation charts are placeholders. |
+| **Docker Deployment** | **Completed** | `docker-compose.yml`, service `Dockerfiles`, healthchecks, persistent volumes (`postgres_data`, `redis_data`), and Nginx routing are configured. |
+| **Authentication** | **Planned** | `useAuthStore` uses a hardcoded demo user (`loginMock`); Google OAuth 2.0 and JWT verification are not implemented. |
+| **SHAP Explainability** | **Planned** | No `shap` dependency or rule-based explanation service exists; explanation endpoint returns HTTP `501`. |
+| **Historical Backtesting** | **Planned** | `Backtesting.tsx` displays static placeholder metrics; backend `/backtest` endpoint returns HTTP `501`. |
+| **What-If Simulation** | **Planned** | `WhatIf.tsx` is a static UI mockup; backend `/api/v1/whatif` endpoints return HTTP `501`. |
+| **Monitoring** | **Planned** | Prometheus, Grafana, and Celery Flower are not configured; only `/api/v1/health` and `health_check` task exist. |
+
+---
+
+## 6. Repository Structure
+
+```text
 XPort/
+├── .github/workflows/          # GitHub Actions CI for backend (pytest) and frontend (build + vitest)
 ├── config/
-│   └── instruments.yaml          # Curated multi-asset universe configuration
+│   └── instruments.yaml        # Curated multi-asset instrument universe (NSE equities, ETFs, cash)
 ├── backend/
 │   ├── app/
-│   │   ├── api/
-│   │   │   └── v1/
-│   │   │       ├── endpoints/
-│   │   │       │   ├── health.py           # Health probe endpoint
-│   │   │       │   ├── market_data.py      # Market data, status, universe & refresh endpoints
-│   │   │       │   ├── features.py         # Engineered features endpoints
-│   │   │       │   ├── recommendations.py  # Stage 7 placeholder
-│   │   │       │   ├── profiles.py         # Stage 5 placeholder
-│   │   │       │   └── whatif.py           # Stage 9 placeholder
-│   │   │       └── api.py                  # API v1 router aggregator
-│   │   ├── core/
-│   │   │   ├── config.py         # Pydantic Settings & environment variables
-│   │   │   ├── celery_app.py     # Celery app instance & Beat periodic schedule
-│   │   │   ├── instruments.py    # Universe loader, asset class resolution, metadata
-│   │   │   ├── swagger_ui.py     # Offline Swagger UI bundle
-│   │   │   └── tasks.py          # Background tasks (refresh_market_data_task, health_check)
-│   │   ├── db/
-│   │   │   ├── base.py           # SQLAlchemy DeclarativeBase
-│   │   │   └── session.py        # Engine, SessionLocal, get_db
-│   │   ├── models/               # Domain ORM models (MarketData, EngineeredFeatures, etc.)
-│   │   ├── repositories/         # Data access repositories (MarketDataRepository, Features)
-│   │   ├── schemas/              # Pydantic validation schemas (market data, features, status)
-│   │   ├── services/             # Domain business logic (YahooFinance, Preprocessor, Features)
-│   │   └── main.py               # FastAPI application entrypoint
-│   ├── config/
-│   │   └── instruments.yaml      # Backend bundled universe definition
-│   ├── migrations/               # Alembic database migration versions (0001 - 0004)
-│   ├── tests/                    # Backend unit, indicator & integration test suite
-│   ├── alembic.ini               # Database migration config
-│   ├── Dockerfile                # Backend container definition
-│   ├── pyproject.toml            # Python packaging metadata
-│   ├── requirements.txt          # Python dependencies
-│   └── .env.example
+│   │   ├── api/v1/endpoints/   # REST routes (health, market_data, features, recommendations, 501 placeholders)
+│   │   ├── core/               # Settings (config.py), Celery app & Beat schedule, instruments loader, tasks
+│   │   ├── db/                 # SQLAlchemy DeclarativeBase and session management (PostgreSQL + SQLite fallback)
+│   │   ├── models/             # ORM models: MarketData, EngineeredFeatures, PortfolioRecommendation
+│   │   ├── repositories/       # Data access repositories with bulk upserts and coverage queries
+│   │   ├── schemas/            # Pydantic request/response schemas
+│   │   ├── services/           # YahooFinanceService, DataPreprocessor, FeatureEngineeringService, PortfolioOptimizer
+│   │   └── main.py             # FastAPI application entrypoint
+│   ├── config/instruments.yaml # Backend-bundled copy of instrument universe configuration
+│   ├── migrations/             # Alembic configuration and versions (0001 through 0004)
+│   ├── tests/                  # Pytest unit and integration suite
+│   ├── Dockerfile              # Backend Python 3.10 container image
+│   ├── pyproject.toml          # Python packaging and pytest configuration
+│   └── requirements.txt        # Pinned backend Python dependencies
 ├── frontend/
-│   ├── public/                   # Static assets & icons
 │   ├── src/
-│   │   ├── components/           # UI components (Navbar, Layout, MarketDataPipelineView)
-│   │   ├── pages/                # Views: Dashboard, Login, Profile, etc.
-│   │   ├── services/             # API client (marketDataService, healthService)
-│   │   ├── stores/               # Zustand state stores (useMarketDataStore, authStore)
-│   │   ├── test/                 # Test setup & polyfills
-│   │   ├── types/                # Domain TypeScript interfaces (PipelineStatus, MarketData, etc.)
-│   │   ├── App.tsx               # Client-side router configuration
-│   │   ├── index.css             # Theme tokens & design system styles
-│   │   └── main.tsx              # DOM mounting point
-│   ├── Dockerfile                # Multi-stage production container
-│   ├── nginx.conf                # Frontend SPA Nginx configuration
-│   ├── package.json              # NPM dependencies & scripts
-│   ├── tsconfig.json             # TypeScript configuration
-│   ├── vite.config.ts            # Vite bundler & Vitest configuration
-│   └── .env.example
+│   │   ├── components/         # Layout, Navbar, MarketDataPipelineView
+│   │   ├── pages/              # Dashboard, Profile, Explainability, Backtesting, WhatIf, Login
+│   │   ├── services/           # apiClient, healthService, marketDataService
+│   │   ├── stores/             # Zustand stores (useAuthStore, useProfileStore, useMarketDataStore)
+│   │   └── types/              # TypeScript domain interfaces
+│   ├── Dockerfile              # Multi-stage Vite build + Nginx static server
+│   ├── package.json            # Frontend dependencies and npm scripts
+│   └── vite.config.ts          # Vite bundler and Vitest configuration
 ├── nginx/
-│   ├── Dockerfile                # Gateway container definition
-│   └── nginx.conf                # Reverse proxy routing (/ -> frontend, /api/ -> backend)
-├── tests/                        # Infrastructure and docker compose tests
-├── docker-compose.yml            # Multi-service local orchestrator (including celery-beat)
-├── .env.example                  # Root environment template
-└── README.md                     # Project documentation
+│   ├── Dockerfile              # Edge reverse proxy image
+│   └── nginx.conf              # Routes / to frontend and /api/ to backend
+├── docs/
+│   ├── architecture.md         # High-level SDD architecture summary
+│   ├── DOCKER_RUN_GUIDE.md     # Step-by-step Docker UI startup guide
+│   └── screenshots/            # Reference screenshots
+├── infrastructure/
+│   └── README.md               # Infrastructure notes and planned Stage 12 monitoring structure
+├── tests/
+│   └── test_compose_spec.py    # Docker Compose, Dockerfile, and .env.example validation tests
+├── docker-compose.yml          # 7-service stack (postgres, redis, backend, celery-worker, celery-beat, frontend, nginx)
+├── demo_nsga_output.py         # Launcher for backend NSGA-II demonstration script
+├── .env.example                # Root environment variable template
+├── pytest.ini                  # Root pytest discovery config (backend/tests, tests)
+└── README.md                   # Project documentation
 ```
 
 ---
 
-## 4. Current Implementation Status vs. Roadmap
+## 7. Getting Started
 
-| Stage | Milestone | Status in this Release |
-| :--- | :--- | :--- |
-| **Stage 1** | **Project Foundation** | **COMPLETED**: Monorepo layout, FastAPI skeleton, React+Vite UI, Celery/Redis connection, Alembic setup, Nginx reverse proxy, CI & tests. |
-| **Stage 2** | **Market Data Acquisition** | **COMPLETED**: Yahoo Finance service, Curated multi-asset universe configuration (`instruments.yaml`), data validation rules, PostgreSQL bulk upserts, Alembic migration 0002, Celery async task & Beat schedule, market-data API endpoints. |
-| **Stage 3** | **Preprocessing & Feature Engineering** | **COMPLETED**: Dedicated `DataPreprocessor` with quality reporting (gaps, OHLC consistency, missing-value sanitization), SMA (20, 50), EMA (20, 50), Wilder's RSI (14), MACD (12, 26, 9), daily return, rolling volatility. Guaranteed no look-ahead data leakage. |
-| **Stage 4** | **Database Integration** | **COMPLETED**: SQLAlchemy models (`MarketData`, `EngineeredFeatures`), Alembic migrations `0001` through `0004`, clean repository pattern with bulk upserts, coverage reporting, and symbol/date lookups. |
-| **Stage 5** | Backend Services (Profile & Auth) | *Next Phase*: Google OAuth 2.0 sessions, User Profile Service, Recommendation Orchestrator skeleton. |
-| **Stage 6** | Frontend Polish & Workflow | *Next Phase*: Interactive portfolio setup, allocation visualizer, and profile editor. |
-| **Stage 7** | NSGA-II Optimization | *Planned*: pymoo multi-objective evolutionary optimization engine (5 objectives). |
-| **Stage 8** | SHAP Explainability | *Planned*: SHAP feature attribution and rule-based natural language justification. |
-| **Stage 9** | Backtesting & What-if | *Planned*: Historical backtest equity curves and side-by-side scenario simulation. |
-| **Stage 10** | System Integration | *Planned*: End-to-end integration and smoke verification. |
-| **Stage 11** | Verification & UAT | *Planned*: End-user validation across acceptance scenarios. |
-| **Stage 12** | Monitoring & Deployment | *Planned*: Prometheus metric scraping and Grafana dashboard provisioning. |
+### Prerequisites
+- **Docker Desktop** (or Docker Engine + Docker Compose v2) — recommended for full-stack execution
+- For local non-Docker development: **Python 3.10+**, **Node.js 20+**, and optionally PostgreSQL 15 & Redis 7 (if offline, the backend falls back to SQLite `xport_local.db` and FastAPI `BackgroundTasks`)
 
----
-
-## 5. Curated Instrument Universe
-
-Configured in `config/instruments.yaml` and loaded via `app.core.instruments`:
-
-| Category | Symbol | Name | Yahoo Supported | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Stocks** | `RELIANCE.NS` | Reliance Industries Ltd | Yes | NSE large cap |
-| **Stocks** | `TCS.NS` | Tata Consultancy Services Ltd | Yes | NSE large cap |
-| **Stocks** | `HDFCBANK.NS` | HDFC Bank Ltd | Yes | NSE banking |
-| **Stocks** | `INFY.NS` | Infosys Ltd | Yes | NSE IT |
-| **Stocks** | `ICICIBANK.NS` | ICICI Bank Ltd | Yes | NSE banking |
-| **Mutual Funds** | `NIFTYBEES.NS` | Nippon India ETF Nifty BeES | Yes | Benchmark index ETF |
-| **Mutual Funds** | `JUNIORBEES.NS`| Nippon India ETF Nifty Next 50 | Yes | Next 50 ETF |
-| **Gold** | `GOLDBEES.NS` | Nippon India ETF Gold BeES | Yes | Physical Gold ETF |
-| **Bonds** | `SETF10GILT.NS`| SBI ETF 10 Year Gilt | Yes | Sovereign 10Y G-Sec ETF |
-| **Cash** | `LIQUIDBEES.NS`| Nippon India ETF Liquid BeES | Yes | Daily dividend yield ETF |
-| **Cash** | `INR_CASH` | Indian Rupee Cash Reserve | No | Zero-volatility benchmark |
-
----
-
-## 6. Environment Configuration
-
-Copy the sample environment configuration:
+### 1. Clone & Configure Environment
 ```bash
+git clone https://github.com/navneetmohan/XPort.git
+cd XPort
 cp .env.example .env
 ```
 
-Key configuration variables:
-```ini
-# Database & Broker
-DATABASE_URL=postgresql://xport_user:xport_password@localhost:5432/xport_db
-REDIS_URL=redis://localhost:6379/0
-CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_RESULT_BACKEND=redis://localhost:6379/0
+Key variables defined in [.env.example](.env.example):
+- `DATABASE_URL` (default in Docker: `postgresql://postgres:postgres@postgres:5432/xport_db`)
+- `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` (default: `redis://redis:6379/0`)
+- `MARKET_DATA_DEFAULT_SYMBOLS`, `MARKET_DATA_DEFAULT_LOOKBACK_DAYS`, `MARKET_DATA_SYNC_CRON`
+- `FEATURE_SMA_WINDOWS`, `FEATURE_EMA_WINDOWS`, `RSI_PERIOD`, `MACD_FAST_PERIOD`, `MACD_SLOW_PERIOD`, `MACD_SIGNAL_PERIOD`
+- `VITE_API_BASE_URL` (default: `/api/v1`)
 
-# Market Data & Yahoo Finance
-YAHOO_FINANCE_TIMEOUT=15
-MARKET_DATA_LOOKBACK_DAYS=730
-MARKET_DATA_REFRESH_INTERVAL=86400
-MARKET_DATA_INSTRUMENTS_PATH=config/instruments.yaml
+### 2. Start with Docker Compose (Recommended Default)
 
-# Feature Engineering Parameters
-FEATURE_SMA_WINDOWS=20,50
-FEATURE_EMA_WINDOWS=20,50
-RSI_PERIOD=14
-MACD_FAST_PERIOD=12
-MACD_SLOW_PERIOD=26
-MACD_SIGNAL_PERIOD=9
-```
+See also [docs/DOCKER_RUN_GUIDE.md](docs/DOCKER_RUN_GUIDE.md) for a Windows PowerShell walkthrough.
 
----
-
-## 7. How to Run with Docker Compose (Recommended Default)
-
-Always start the full application stack (PostgreSQL, Redis, FastAPI Backend, Celery Worker, Celery Beat, React Frontend, and Nginx) using Docker Compose:
-
-1. **Ensure environment configuration exists:**
-   ```bash
-   cp .env.example .env
-   ```
-   *(Skip if `.env` is already present.)*
-
-2. **Build and start all seven services:**
+1. **Build and start all seven services** (`postgres`, `redis`, `backend`, `celery-worker`, `celery-beat`, `frontend`, `nginx`):
    ```bash
    docker compose up -d --build
    ```
-
-3. **Apply Alembic database migrations to PostgreSQL:**
+2. **Apply Alembic database migrations to PostgreSQL** (required on first start and after pulling new migrations):
    ```bash
    docker compose exec backend alembic upgrade head
    ```
-   *(Run this on first startup and whenever new migrations are added.)*
-
-4. **Verify all containers are healthy:**
+3. **Verify container health:**
    ```bash
    docker compose ps
    ```
+4. **Access the application:**
+   - Application UI (Nginx gateway): `http://localhost/`
+   - Direct Frontend container: `http://localhost:3000/`
+   - Swagger / OpenAPI Docs: `http://localhost/api/v1/docs`
+   - Health Probe: `http://localhost/api/v1/health`
 
-Services started:
-- `http://localhost/` — Application via Nginx reverse proxy gateway
-- `http://localhost/api/v1/health` — Backend API health check via gateway
-- `http://localhost/api/v1/docs` — Interactive OpenAPI / Swagger UI
-- `postgres:5432` — PostgreSQL 15 database (`postgres_data` persistent volume)
-- `redis:6379` — Redis cache and Celery message broker (`redis_data` persistent volume)
-- `celery-worker` — Celery background task worker for async execution
-- `celery-beat` — Celery periodic scheduler for market data refresh
+5. **Stop services:**
+   ```bash
+   docker compose down        # Preserves postgres_data and redis_data volumes
+   docker compose down -v     # Stops containers and removes volumes
+   ```
 
-Useful management commands:
-- View logs: `docker compose logs -f` (or `docker compose logs -f backend celery-worker`)
-- Stop all services (preserving database volume): `docker compose down`
-- Stop and reset database/Redis volumes: `docker compose down -v`
+### 3. Local Development (Without Docker)
 
----
-
-## 8. How to Run Locally (Without Docker)
-
-### A. Run Database & Redis
-Ensure PostgreSQL and Redis are running on your host machine.
-Run database migrations:
+**Backend:**
 ```bash
+python -m venv .venv
+# Activate: .venv\Scripts\activate (Windows) or source .venv/bin/activate (Linux/macOS)
+pip install -r backend/requirements.txt
 cd backend
-alembic upgrade head
-```
-
-### B. Run Celery Worker & Celery Beat
-In a separate terminal:
-```bash
-cd backend
-celery -A app.core.celery_app.celery worker --loglevel=info
-```
-
-In another terminal (for the scheduled refresh):
-```bash
-cd backend
-celery -A app.core.celery_app.celery beat --loglevel=info
-```
-
-### C. Run the FastAPI Backend
-```bash
-cd backend
+alembic upgrade head       # Optional if using PostgreSQL; SQLite fallback auto-creates tables
 uvicorn app.main:app --reload --port 8000
 ```
-Navigate to:
-- Health: [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health)
-- Interactive Docs: [http://localhost:8000/api/v1/docs](http://localhost:8000/api/v1/docs)
 
-### D. Run the React Frontend
+**Frontend:**
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                # Starts Vite dev server on http://localhost:5173
 ```
-Open your browser at [http://localhost:5173](http://localhost:5173). The frontend includes a live pipeline inspector and status view on the Dashboard.
+
+### 4. Running Tests & Builds
+
+- **Backend & Infrastructure Tests (`pytest`):**
+  ```bash
+  pytest -v
+  ```
+- **Frontend Unit Tests & Production Build (`vitest` + `tsc` + `vite`):**
+  ```bash
+  cd frontend
+  npm test -- --run
+  npm run build
+  ```
 
 ---
 
-## 9. Available API Endpoints
+## 8. Project Workflow
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/v1/market-data/status` | Current data pipeline health, record counts, and latest dates per symbol |
-| `GET` | `/api/v1/market-data/instruments` | Curated universe list and category metadata |
-| `POST`| `/api/v1/market-data/refresh` | Asynchronously trigger market data fetch + cleaning + feature generation |
-| `GET` | `/api/v1/market-data/task/{task_id}` | Poll asynchronous Celery pipeline task status |
-| `GET` | `/api/v1/market-data/{symbol}` | Paginated raw OHLCV market records with date filtering |
-| `GET` | `/api/v1/features/{symbol}` | Paginated engineered features (SMA, EMA, RSI, MACD) |
-| `GET` | `/api/v1/health` | Service health status and database connectivity |
-
-### Sample API Responses
-
-#### `GET /api/v1/market-data/status`
-```json
-{
-  "status": "operational",
-  "total_universe_instruments": 11,
-  "instruments_with_market_data": 10,
-  "instruments_with_features": 10,
-  "total_market_records": 4820,
-  "total_feature_records": 4820,
-  "instruments": [
-    {
-      "symbol": "RELIANCE.NS",
-      "name": "Reliance Industries Ltd",
-      "asset_class": "stocks",
-      "is_yahoo_supported": true,
-      "market_data_records": 482,
-      "features_records": 482,
-      "market_latest_date": "2026-09-30T00:00:00Z",
-      "features_latest_date": "2026-09-30T00:00:00Z",
-      "has_market_data": true,
-      "has_features": true
-    }
-  ],
-  "timestamp": "2026-10-01T07:15:00Z"
-}
-```
-
-#### `GET /api/v1/features/RELIANCE.NS?limit=2`
-```json
-{
-  "symbol": "RELIANCE.NS",
-  "total": 482,
-  "page": 1,
-  "limit": 2,
-  "total_pages": 241,
-  "data": [
-    {
-      "date": "2026-09-30T00:00:00Z",
-      "symbol": "RELIANCE.NS",
-      "sma_20": 2985.40,
-      "sma_50": 2940.15,
-      "ema_20": 2990.12,
-      "ema_50": 2935.80,
-      "rsi_14": 58.42,
-      "macd": 18.25,
-      "macd_signal": 14.10,
-      "macd_histogram": 4.15,
-      "daily_return": 0.0085,
-      "rolling_volatility": 0.0142
-    }
-  ]
-}
-```
+1. **User Authentication *(Planned)*:** Intended Google OAuth 2.0 login and JWT session management (currently mocked via `useAuthStore`).
+2. **Investor Profile Creation *(Planned / UI Mock)*:** Intended persistence of risk tolerance, horizon, liquidity needs, and tax bracket (currently in-memory in `useProfileStore`; `/api/v1/profiles` returns `501`).
+3. **Historical Market Data Acquisition *(Implemented)*:** `POST /api/v1/market-data/refresh` or Celery Beat triggers `YahooFinanceService` and `DataPreprocessor` to fetch, validate, and upsert OHLCV bars.
+4. **Technical Indicator Computation *(Implemented)*:** `FeatureEngineeringService` computes SMA, EMA, RSI, MACD, daily returns, and rolling volatility and persists them in `engineered_features`.
+5. **Portfolio Optimization using NSGA-II *(Partially Implemented)*:** `POST /api/v1/recommendations` dispatches `run_portfolio_optimization_task` to optimize 3 objectives (return, volatility, liquidity) via `pymoo` NSGA-II.
+6. **SHAP-Based Explanation Generation *(Planned)*:** Intended computation of Shapley feature attributions and rule-based rationales (`GET /api/v1/recommendations/{id}/explanation` returns `501`).
+7. **Storage of Recommendation Results *(Partially Implemented)*:** Pareto front results are stored as JSON in `portfolio_recommendations` and retrieved via `GET /api/v1/recommendations/{task_id}`.
+8. **Portfolio Visualization & Scenario Analysis *(Partially Implemented / Planned)*:** Market data and technical indicator inspection are live on the Dashboard; interactive Pareto plots, historical backtesting, and what-if simulations remain placeholders.
 
 ---
 
-## 10. How to Run Tests
+## 9. Future Development
 
-### Run Backend Tests (Pytest)
-```bash
-.venv\Scripts\python -m pytest
-```
-Output: **50 passed** in test suite:
-- `test_data_preprocessor.py`: Deduplication, missing values, OHLC sanity bounds, and gap detection.
-- `test_feature_indicators.py`: Mathematical correctness of SMA, EMA, Wilder's RSI, MACD, and look-ahead leakage prevention.
-- `test_pipeline_endpoints.py`: Market data and feature engineering API routes and schema contracts.
-- `test_pipeline_integration.py`: End-to-end integration test (Fetch -> Preprocess -> Feature Engineering -> DB Persistence).
-- `test_market_data_service.py` & `test_market_data_repository.py`: Service orchestration and idempotent DB upserts.
-- `test_compose_spec.py`: Docker Compose specification validation.
-
-### Run Frontend Tests & Build
-```bash
-cd frontend
-npm test -- --run
-npm run build
-```
-Output: **3 passed** in test suite, clean production build with Vite.
+Based on the actual gaps in the current repository, the remaining milestones are:
+- **Authentication & User Profile Persistence:** Implement `users` and `investor_profiles` SQLAlchemy models, Alembic migrations, Google OAuth 2.0 / JWT auth, and CRUD endpoints under `/api/v1/profiles`.
+- **Full 5-Objective NSGA-II Formulation:** Extend `PortfolioOptimizer` to include tax impact, inflation-adjusted purchasing power, and investor-specific constraints from persisted profiles.
+- **SHAP Explainability Engine:** Add `shap` and a rule-based natural-language justification module, wiring `GET /api/v1/recommendations/{id}/explanation`.
+- **Historical Backtesting & What-If Simulator:** Implement vectorized backtesting metrics (CAGR, Sharpe ratio, max drawdown) and scenario re-optimization for `/api/v1/whatif` and `/recommendations/{id}/backtest`.
+- **Frontend Charting & Live State Wiring:** Replace static placeholders on `Dashboard`, `Explainability`, `Backtesting`, `WhatIf`, and `Profile` with live API calls and interactive charts.
+- **Monitoring & Observability:** Add Prometheus metrics, Grafana dashboards, and Celery task monitoring under `infrastructure/monitoring/`.
 
 ---
 
-## 11. Intentionally NOT Implemented Yet
+## 10. Project Information
 
-In accordance with the project roadmap, the following modules are reserved for upcoming milestones:
-- Full **NSGA-II multi-objective optimizer** (to be integrated in Stage 7)
-- **SHAP explainability engine** and rule-based justification translator (Stage 8)
-- Complete **Recommendation Orchestrator** end-to-end recommendation generation (Stage 5 / 7)
-- Historical **Backtesting & What-if simulation** engine (Stage 9)
-- Production brokerage order execution or real-time tick streaming (Out of project scope)
+- **Institution:** Rajagiri School of Engineering & Technology
+- **Department:** Artificial Intelligence and Data Science
+- **Project Team:**
+  - Dhanvin Ranjith
+  - Muhammed Fadi Sulaiman
+  - Navneet Mohan
+  - Saju Babu
+- **Project Guide:** Ms. Megha V
 
 ---
 
-## 12. Security & Ethical AI
+## 11. Ethical AI & Disclaimer
 
-- **No Secrets Committed**: All secrets and configurations rely on `.env.example` templates.
-- **Ethical AI Notice**: Adhering to SRS Section 9, XPort displays an explicit disclaimer across all views emphasizing that recommendations are decision-support aids, not registered financial advice.
+XPort is developed as an academic decision-support framework. Portfolio outputs and analytical indicators are for educational and decision-support purposes only and do not constitute registered financial or investment advice.
