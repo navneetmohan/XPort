@@ -1,26 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import {
-  PieChart,
+  LayoutDashboard,
   Activity,
   Layers,
   Sparkles,
-  Sliders,
+  SlidersHorizontal,
   User,
   RefreshCw,
   Sun,
   Moon,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
-import { fetchHealthStatus } from '../services/healthService';
-import { HealthStatus } from '../types';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useHealthStore } from '../stores/useHealthStore';
 
 export const Navbar: React.FC = () => {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { health, loading, checkHealth } = useHealthStore();
   const { user, isAuthenticated, logout } = useAuthStore();
 
-  // Initialize theme from localStorage (defaults to light themed)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('xport_theme');
     return saved === 'dark' ? 'dark' : 'light';
@@ -35,238 +34,213 @@ export const Navbar: React.FC = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
-  const checkHealth = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchHealthStatus();
-      setHealth(data);
-    } catch {
-      setHealth(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     checkHealth();
     const interval = setInterval(checkHealth, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [checkHealth]);
 
   const navLinks = [
-    { to: '/', label: 'Dashboard', icon: PieChart },
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/explainability', label: 'Explainability', icon: Sparkles },
     { to: '/backtesting', label: 'Backtesting', icon: Activity },
-    { to: '/whatif', label: 'What-if', icon: Sliders },
+    { to: '/whatif', label: 'What-if', icon: SlidersHorizontal },
     { to: '/profile', label: 'Profile', icon: User },
   ];
 
+  const isConnected = health?.status === 'ok';
+  const userInitial = user?.displayName ? user.displayName.trim().charAt(0).toUpperCase() : 'U';
+
   return (
-    <header
-      style={{
-        borderBottom: '1px solid var(--border-color)',
-        background: 'var(--bg-navbar)',
-        backdropFilter: 'blur(16px)',
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        transition: 'background-color 0.25s ease, border-color 0.25s ease',
-      }}
-    >
-      <div
-        className="container"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          height: '4rem',
-        }}
-      >
-        {/* Brand */}
-        <Link
-          to="/"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-          }}
-        >
-          <div
-            style={{
-              width: '2.1rem',
-              height: '2.1rem',
-              borderRadius: '8px',
-              background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 15px var(--primary-glow)',
-            }}
-          >
-            <Layers size={18} color="#FFFFFF" />
-          </div>
-          <div>
+    <header className="nav-header">
+      <div className="container">
+        <div className="nav-bar-inner">
+          {/* Brand */}
+          <Link to="/" className="nav-brand-wrap">
+            <div
+              style={{
+                width: '1.9rem',
+                height: '1.9rem',
+                borderRadius: '8px',
+                background: 'var(--primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Layers size={16} strokeWidth={2} color="#FFFFFF" />
+            </div>
             <span
               style={{
-                fontSize: '1.25rem',
-                fontWeight: 800,
-                letterSpacing: '-0.02em',
-                background: 'linear-gradient(135deg, var(--brand-gradient-start), var(--brand-gradient-end))',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
+                fontSize: '1.05rem',
+                fontWeight: 700,
+                letterSpacing: '-0.025em',
+                color: 'var(--text-primary)',
               }}
             >
               XPort
             </span>
-            <span
+          </Link>
+
+          {/* Navigation Links (responsive single nav) */}
+          <nav className="nav-links" aria-label="Primary Navigation">
+            {navLinks.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/'}
+                  className={({ isActive }) =>
+                    `nav-link-item ${isActive ? 'active' : ''}`
+                  }
+                >
+                  <Icon size={15} strokeWidth={1.85} />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          {/* Right Status & Controls */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {/* Compact API Connection Status */}
+            <button
+              type="button"
+              onClick={() => checkHealth()}
+              title={
+                isConnected
+                  ? `API v${health?.version ?? '0.1.0'} • DB: ${health?.database} • Redis: ${health?.redis} (click to refresh)`
+                  : 'Click to retry backend health check'
+              }
               style={{
-                fontSize: '0.65rem',
-                marginLeft: '0.45rem',
-                padding: '0.15rem 0.45rem',
-                background: 'var(--primary-subtle)',
-                color: 'var(--primary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.32rem 0.65rem',
+                background: 'var(--bg-card)',
                 border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                fontWeight: 600,
+                borderRadius: 'var(--radius-full)',
+                fontSize: '0.74rem',
+                fontWeight: 500,
+                color: 'var(--text-secondary)',
+                transition: 'border-color 0.15s ease, background-color 0.15s ease',
               }}
             >
-              v0.1 Foundation
-            </span>
-          </div>
-        </Link>
+              <span
+                className={`status-dot ${
+                  isConnected ? 'online' : loading ? 'pending' : 'offline'
+                }`}
+              />
+              <span>
+                {isConnected ? (
+                  <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>
+                    Connected
+                  </span>
+                ) : loading ? (
+                  <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>
+                    Checking
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--accent-rose)', fontWeight: 600 }}>
+                    Offline
+                  </span>
+                )}
+              </span>
+              <RefreshCw
+                size={11}
+                strokeWidth={2}
+                className={loading ? 'spin' : ''}
+                style={{ color: 'var(--text-muted)' }}
+              />
+            </button>
 
-        {/* Navigation Links */}
-        <nav style={{ display: 'flex', gap: '0.5rem' }}>
-          {navLinks.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                style={({ isActive }) => ({
+            {/* Theme Toggle Button */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '2rem',
+                height: '2rem',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-secondary)',
+                transition: 'background-color 0.15s ease, border-color 0.15s ease',
+              }}
+            >
+              {theme === 'light' ? (
+                <Moon size={15} strokeWidth={1.85} />
+              ) : (
+                <Sun size={15} strokeWidth={1.85} />
+              )}
+            </button>
+
+            {/* Refined Profile / Auth Control */}
+            {isAuthenticated ? (
+              <div
+                style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem',
-                  padding: '0.45rem 0.85rem',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  borderRadius: 'var(--radius-md)',
-                  color: isActive ? 'var(--primary)' : 'var(--text-secondary)',
-                  background: isActive ? 'var(--primary-subtle)' : 'transparent',
-                  border: isActive
-                    ? '1px solid var(--border-hover)'
-                    : '1px solid transparent',
-                  transition: 'all 0.15s ease',
-                })}
-              >
-                <Icon size={16} />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Right Status & Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '2.1rem',
-              height: '2.1rem',
-              borderRadius: 'var(--radius-full)',
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--border-color)',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-          </button>
-
-          {/* Backend Status Pill */}
-          <div
-            onClick={checkHealth}
-            title="Click to refresh backend health probe"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.35rem 0.75rem',
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius-full)',
-              fontSize: '0.75rem',
-              cursor: 'pointer',
-              userSelect: 'none',
-            }}
-          >
-            <span
-              className={`status-dot ${
-                health?.status === 'ok' ? 'online' : loading ? 'pending' : 'offline'
-              }`}
-            />
-            <span style={{ color: 'var(--text-secondary)' }}>
-              API:{' '}
-              {health?.status === 'ok' ? (
-                <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>
-                  Connected
-                </span>
-              ) : loading ? (
-                <span style={{ color: 'var(--accent-amber)' }}>Checking...</span>
-              ) : (
-                <span style={{ color: 'var(--accent-rose)', fontWeight: 600 }}>
-                  Offline
-                </span>
-              )}
-            </span>
-            <RefreshCw
-              size={12}
-              className={loading ? 'spin' : ''}
-              style={{
-                color: 'var(--text-muted)',
-              }}
-            />
-          </div>
-
-          {/* User Profile / Auth Toggle */}
-          {isAuthenticated ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <div
-                style={{
-                  width: '2rem',
-                  height: '2rem',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: '#FFFFFF',
+                  paddingLeft: '0.25rem',
                 }}
               >
-                {user?.displayName ? user.displayName.charAt(0) : 'U'}
+                <Link
+                  to="/profile"
+                  title={user?.displayName || 'Investor Profile'}
+                  style={{
+                    width: '2rem',
+                    height: '2rem',
+                    borderRadius: 'var(--radius-full)',
+                    background: 'var(--primary-subtle)',
+                    border: '1px solid var(--primary-border)',
+                    color: 'var(--primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  {userInitial}
+                </Link>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="btn-ghost"
+                  title="Sign Out"
+                  style={{
+                    padding: '0.35rem 0.6rem',
+                    fontSize: '0.76rem',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 'var(--radius-sm)',
+                  }}
+                >
+                  <LogOut size={13} strokeWidth={1.85} />
+                  <span>Sign Out</span>
+                </button>
               </div>
-              <button
-                onClick={logout}
-                className="btn-secondary"
-                style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem' }}
+            ) : (
+              <Link
+                to="/login"
+                className="btn-primary"
+                style={{
+                  padding: '0.38rem 0.8rem',
+                  fontSize: '0.78rem',
+                  borderRadius: 'var(--radius-sm)',
+                }}
               >
-                Sign Out
-              </button>
-            </div>
-          ) : (
-            <Link to="/login" className="btn-primary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.8rem' }}>
-              Sign In
-            </Link>
-          )}
+                <LogIn size={13} strokeWidth={2} />
+                <span>Sign In</span>
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </header>

@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom';
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // Polyfill window.fetch for jsdom environment if needed
 if (!globalThis.fetch) {
   // @ts-ignore

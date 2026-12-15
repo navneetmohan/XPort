@@ -19,87 +19,75 @@ export const Login: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: '70vh',
+        minHeight: '68vh',
       }}
     >
       <div
-        className="glass-panel"
+        className="card"
         style={{
-          maxWidth: '440px',
+          maxWidth: '420px',
           width: '100%',
-          padding: '2.5rem 2rem',
+          padding: '2rem 1.75rem',
           textAlign: 'center',
-          boxShadow: 'var(--shadow-glow)',
         }}
       >
-        {/* Brand Icon */}
         <div
           style={{
-            width: '3.5rem',
-            height: '3.5rem',
-            borderRadius: '16px',
-            background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)',
+            width: '3rem',
+            height: '3rem',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            margin: '0 auto 1.25rem',
-            boxShadow: '0 0 20px var(--primary-glow)',
+            margin: '0 auto 1rem',
           }}
         >
-          <Layers size={28} color="#FFFFFF" />
+          <Layers size={22} color="#FFFFFF" />
         </div>
 
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+        <h1 style={{ fontSize: '1.4rem', fontWeight: 700, letterSpacing: '-0.02em', marginBottom: '0.4rem', color: 'var(--text-primary)' }}>
           Welcome to XPort
         </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '2rem' }}>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
           Explainable Multi-Objective Portfolio Optimization Framework for Personalized Investment Planning.
         </p>
 
-        {/* Feature Highlights */}
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.75rem',
+            gap: '0.6rem',
             textAlign: 'left',
-            marginBottom: '2rem',
-            background: 'var(--bg-subtle)',
+            marginBottom: '1.5rem',
+            background: 'var(--bg-main)',
             border: '1px solid var(--border-color)',
-            padding: '1rem',
+            padding: '0.85rem 1rem',
             borderRadius: 'var(--radius-md)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            <Cpu size={16} color="var(--primary)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.81rem', color: 'var(--text-secondary)' }}>
+            <Cpu size={15} color="var(--primary)" />
             <span>NSGA-II multi-objective genetic optimization</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            <ShieldCheck size={16} color="var(--accent-emerald)" />
-            <span>SHAP & rule-based transparent explanations</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.81rem', color: 'var(--text-secondary)' }}>
+            <ShieldCheck size={15} color="var(--primary)" />
+            <span>SHAP &amp; rule-based transparent explanations</span>
           </div>
         </div>
 
-        {/* Google OAuth Control (UI-01 Wireframe) */}
         <button
+          type="button"
           onClick={handleGoogleSignIn}
           className="btn-secondary"
           style={{
             width: '100%',
-            padding: '0.85rem 1rem',
-            fontSize: '0.95rem',
+            padding: '0.75rem 1rem',
+            fontSize: '0.9rem',
             fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.75rem',
-            background: '#FFFFFF',
-            color: '#1F2937',
-            border: '1px solid var(--border-color)',
-            boxShadow: '0 2px 8px rgba(15, 23, 42, 0.08)',
           }}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -120,7 +108,7 @@ export const Login: React.FC = () => {
           <span>Sign in with Google</span>
         </button>
 
-        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '1.25rem' }}>
+        <p style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '1rem' }}>
           By continuing, you acknowledge that XPort is for educational and research decision support. Full Google OAuth 2.0 integration is scheduled for Stage 5.
         </p>
       </div>
