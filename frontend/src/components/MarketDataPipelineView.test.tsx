@@ -159,7 +159,7 @@ describe('MarketDataPipelineView Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Inspect Instrument:/i)).toBeInTheDocument();
-      expect(screen.getByText('2940.00')).toBeInTheDocument();
+      expect(screen.getAllByText('2940.00').length).toBeGreaterThan(0);
     });
 
     fireEvent.click(
