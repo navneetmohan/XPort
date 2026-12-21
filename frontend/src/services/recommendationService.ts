@@ -3,6 +3,7 @@ import {
   OptimizationRequestPayload,
   OptimizationStatusResponse,
   OptimizationSubmitResponse,
+  RecommendationExplanationResponse,
 } from '../types';
 
 export async function submitPortfolioOptimization(
@@ -19,5 +20,18 @@ export async function fetchRecommendationStatus(
 ): Promise<OptimizationStatusResponse> {
   return request<OptimizationStatusResponse>(
     `/recommendations/${encodeURIComponent(identifier)}`
+  );
+}
+
+export async function fetchRecommendationExplanation(
+  recommendationId: string,
+  portfolioId?: number | null
+): Promise<RecommendationExplanationResponse> {
+  const query =
+    portfolioId !== undefined && portfolioId !== null
+      ? `?portfolio_id=${encodeURIComponent(String(portfolioId))}`
+      : '';
+  return request<RecommendationExplanationResponse>(
+    `/recommendations/${encodeURIComponent(recommendationId)}/explanation${query}`
   );
 }

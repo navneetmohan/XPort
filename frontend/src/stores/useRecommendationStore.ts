@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import {
   OptimizationRequestPayload,
   OptimizationResultData,
+  RecommendationExplanationResponse,
 } from '../types';
 import {
+  fetchRecommendationExplanation,
   fetchRecommendationStatus,
   submitPortfolioOptimization,
 } from '../services/recommendationService';
@@ -17,10 +19,14 @@ interface RecommendationState {
   status: string | null;
   resultData: OptimizationResultData | null;
   selectedPortfolioId: number | null;
+  explanation: RecommendationExplanationResponse | null;
+  isLoadingExplanation: boolean;
+  explanationError: string | null;
 
   runOptimization: (payload: OptimizationRequestPayload) => Promise<void>;
   pollStatus: (identifier: string) => Promise<string | null>;
   selectPortfolio: (portfolioId: number) => void;
+  loadExplanation: (recommendationId: string, portfolioId?: number | null) => Promise<void>;
   reset: () => void;
 }
 
@@ -33,6 +39,9 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   status: null,
   resultData: null,
   selectedPortfolioId: null,
+  explanation: null,
+  isLoadingExplanation: false,
+  explanationError: null,
 
   runOptimization: async (payload: OptimizationRequestPayload) => {
     set({
@@ -42,6 +51,9 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       status: 'PENDING',
       resultData: null,
       selectedPortfolioId: null,
+      explanation: null,
+      isLoadingExplanation: false,
+      explanationError: null,
     });
 
     try {
@@ -110,7 +122,25 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   },
 
   selectPortfolio: (portfolioId: number) =>
-    set({ selectedPortfolioId: portfolioId }),
+    set({ selectedPortfolioId: portfolioId, explanation: null, explanationError: null }),
+
+  loadExplanation: async (recommendationId: string, portfolioId?: number | null) => {
+    set({ isLoadingExplanation: true, explanationError: null });
+    try {
+      const data = await fetchRecommendationExplanation(recommendationId, portfolioId);
+      set({
+        explanation: data,
+        isLoadingExplanation: false,
+        explanationError: null,
+      });
+    } catch (err: any) {
+      set({
+        explanation: null,
+        isLoadingExplanation: false,
+        explanationError: err?.message || 'Failed to load SHAP explanation',
+      });
+    }
+  },
 
   reset: () =>
     set({
@@ -122,5 +152,8 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
       status: null,
       resultData: null,
       selectedPortfolioId: null,
+      explanation: null,
+      isLoadingExplanation: false,
+      explanationError: null,
     }),
 }));

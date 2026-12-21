@@ -1,6 +1,6 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -12,10 +12,18 @@ from app.db.session import get_db
 from app.repositories.recommendation_repository import RecommendationRepository
 from app.schemas.common import NotImplementedResponse
 from app.schemas.recommendations import (
+    ExplanationResponse,
     RecommendationRequest,
     RecommendationResponse,
     RecommendationStatusResponse,
 )
+from app.services.explainability_service import (
+    ExplainabilityService,
+    PortfolioCandidateNotFoundError,
+    RecommendationNotFoundError,
+    RecommendationNotReadyError,
+)
+from app.services.shap_explainer import ExplainabilityError, InsufficientExplainabilityDataError
 
 router = APIRouter()
 
@@ -186,20 +194,48 @@ def get_recommendation_status(task_id: str, db: Session = Depends(get_db)):
 
 @router.get(
     "/{recommendation_id}/explanation",
-    response_model=NotImplementedResponse,
-    status_code=status.HTTP_501_NOT_IMPLEMENTED,
-    summary="Get SHAP & Rule-Based Explanation (Placeholder)",
+    response_model=ExplanationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get SHAP & Rule-Based Explanation",
+    description=(
+        "Retrieves persisted SHAP feature attributions and rule-based explanations for a "
+        "completed portfolio recommendation, computing and persisting them on demand if not yet cached."
+    ),
 )
-def get_recommendation_explanation(recommendation_id: str):
-    return JSONResponse(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        content={
-            "detail": f"SHAP explanation for recommendation '{recommendation_id}' is not implemented in the foundation phase.",
-            "status_code": 501,
-            "stage_scheduled": "Stage 8: SHAP Explainability",
-            "endpoint": f"/api/v1/recommendations/{recommendation_id}/explanation",
-        },
-    )
+def get_recommendation_explanation(
+    recommendation_id: str,
+    portfolio_id: Optional[int] = Query(
+        default=None,
+        description="Optional Pareto candidate portfolio_id. Defaults to the recommended portfolio.",
+    ),
+    db: Session = Depends(get_db),
+):
+    service = ExplainabilityService(db)
+    try:
+        return service.get_or_generate_explanation(
+            recommendation_id=recommendation_id,
+            portfolio_id=portfolio_id,
+        )
+    except (RecommendationNotFoundError, PortfolioCandidateNotFoundError) as exc:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": str(exc)},
+        )
+    except RecommendationNotReadyError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": str(exc)},
+        )
+    except InsufficientExplainabilityDataError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": str(exc)},
+        )
+    except ExplainabilityError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": str(exc)},
+        )
 
 
 @router.get(

@@ -216,6 +216,14 @@ def run_portfolio_optimization_task(
 
         if recommendation_id:
             rec_repo.update_recommendation(recommendation_id, status="COMPLETED", result_data=result)
+            try:
+                from app.services.explainability_service import ExplainabilityService
+                exp_service = ExplainabilityService(db)
+                exp_service.get_or_generate_explanation(recommendation_id=recommendation_id)
+            except Exception as exp_exc:
+                logger.warning(
+                    f"Non-fatal notice pre-computing SHAP explanation for {recommendation_id}: {exp_exc}"
+                )
 
         return result
     except Exception as exc:
@@ -224,5 +232,33 @@ def run_portfolio_optimization_task(
         if recommendation_id:
             rec_repo.update_recommendation(recommendation_id, status="FAILED", result_data=err_res)
         return err_res
+    finally:
+        db.close()
+
+
+@celery.task(name="app.core.tasks.generate_portfolio_explanation_task", bind=True)
+def generate_portfolio_explanation_task(
+    self,
+    recommendation_id: str,
+    portfolio_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Celery background task for generating and persisting SHAP & rule-based
+    explanations for a completed portfolio recommendation.
+    """
+    logger.info(
+        f"Executing generate_portfolio_explanation_task: recommendation_id={recommendation_id}, portfolio_id={portfolio_id}"
+    )
+    db = SessionLocal()
+    try:
+        from app.services.explainability_service import ExplainabilityService
+        exp_service = ExplainabilityService(db)
+        return exp_service.get_or_generate_explanation(
+            recommendation_id=recommendation_id,
+            portfolio_id=portfolio_id,
+        )
+    except Exception as exc:
+        logger.error(f"Error executing generate_portfolio_explanation_task: {exc}", exc_info=True)
+        return {"status": "FAILED", "error": str(exc), "recommendation_id": recommendation_id}
     finally:
         db.close()

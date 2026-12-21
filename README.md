@@ -258,9 +258,20 @@ npm run dev                # Starts Vite dev server on http://localhost:5173
 3. **Historical Market Data Acquisition *(Implemented)*:** `POST /api/v1/market-data/refresh` or Celery Beat triggers `YahooFinanceService` and `DataPreprocessor` to fetch, validate, and upsert OHLCV bars.
 4. **Technical Indicator Computation *(Implemented)*:** `FeatureEngineeringService` computes SMA, EMA, RSI, MACD, daily returns, and rolling volatility and persists them in `engineered_features`.
 5. **Portfolio Optimization using NSGA-II *(Partially Implemented)*:** `POST /api/v1/recommendations` dispatches `run_portfolio_optimization_task` to optimize 3 objectives (return, volatility, liquidity) via `pymoo` NSGA-II.
-6. **SHAP-Based Explanation Generation *(Planned)*:** Intended computation of Shapley feature attributions and rule-based rationales (`GET /api/v1/recommendations/{id}/explanation` returns `501`).
-7. **Storage of Recommendation Results *(Partially Implemented)*:** Pareto front results are stored as JSON in `portfolio_recommendations` and retrieved via `GET /api/v1/recommendations/{task_id}`.
-8. **Portfolio Visualization & Scenario Analysis *(Partially Implemented / Planned)*:** Market data and technical indicator inspection are live on the Dashboard; interactive Pareto plots, historical backtesting, and what-if simulations remain placeholders.
+6. **SHAP-Based Explanation Generation *(Implemented – Stage 8)*:** `ExplainabilityService` uses `shap.KernelExplainer` over a deterministic portfolio evaluation scoring function (`PortfolioEvaluationModel`) and a leakage-free historical background dataset (`BackgroundDatasetBuilder`), paired with an independent `RuleBasedExplainer` to generate technical and investor-friendly explanations persisted in `explainability_results` and served via `GET /api/v1/recommendations/{id}/explanation`.
+7. **Storage of Recommendation Results *(Implemented)*:** Pareto front results are stored as JSON in `portfolio_recommendations` and retrieved via `GET /api/v1/recommendations/{task_id}`.
+8. **Portfolio Visualization & Scenario Analysis *(Partially Implemented / Planned)*:** Market data, technical indicator inspection, interactive Pareto frontier visualization, and SHAP explainability (`Explainability.tsx`) are live; historical backtesting and what-if simulations remain placeholders.
+
+---
+
+## 8.1 Stage 8: SHAP Explainability Engine & Rule-Based Explanations
+
+- **Architecture:** Implemented modularly across `backend/app/services/shap_explainer.py`, `backend/app/services/rule_based_explainer.py`, and `backend/app/services/explainability_service.py`, with persistence in `explainability_results` (migration `0006_add_explainability_results`).
+- **SHAP Methodology:** `ShapExplainer` uses model-agnostic `shap.KernelExplainer` over `PortfolioEvaluationModel` (a deterministic non-linear scalar evaluation function over portfolio-weighted features: `sma_ratio`, `ema_ratio`, `rsi_14`, `macd_histogram`, `daily_return`, and `rolling_volatility`, parameterized by investor `risk_tolerance`, `liquidity_score`, and `risk_free_rate`). SHAP values quantify how each observed indicator shifts the portfolio's evaluation score relative to the historical baseline and do not predict future investment returns.
+- **Background Dataset Strategy:** `BackgroundDatasetBuilder` aligns complete historical `EngineeredFeatures` rows across the selected portfolio's positive-weight assets, separates the latest observation (to explain) from strictly earlier dates (preventing future-data leakage), requires at least 10 prior overlapping observations (`InsufficientExplainabilityDataError` otherwise), and deterministically samples up to 50 background rows.
+- **Rule-Based Explanation Engine:** `RuleBasedExplainer` is independent of `shap` and converts ranked feature attributions into both a detailed `technical_explanation` and a plain-English `investor_explanation`, handling positive, negative, and neutral contributions without contradictory or predictive claims.
+- **API & Async Support:** `GET /api/v1/recommendations/{recommendation_id}/explanation` (optional `?portfolio_id=`) returns persisted explanations when available or computes/persists them on demand (`404` missing recommendation/candidate, `409` not completed, `422` insufficient historical features). Celery task `generate_portfolio_explanation_task` is also registered for background computation.
+- **Known Limitations:** Authentication (`users`) and investor profile persistence (`investor_profiles`) remain mocked/planned (`/api/v1/profiles` returns `501`), and `Backtesting` / `WhatIf` remain Stage 9 targets.
 
 ---
 
@@ -269,9 +280,8 @@ npm run dev                # Starts Vite dev server on http://localhost:5173
 Based on the actual gaps in the current repository, the remaining milestones are:
 - **Authentication & User Profile Persistence:** Implement `users` and `investor_profiles` SQLAlchemy models, Alembic migrations, Google OAuth 2.0 / JWT auth, and CRUD endpoints under `/api/v1/profiles`.
 - **Full 5-Objective NSGA-II Formulation:** Extend `PortfolioOptimizer` to include tax impact, inflation-adjusted purchasing power, and investor-specific constraints from persisted profiles.
-- **SHAP Explainability Engine:** Add `shap` and a rule-based natural-language justification module, wiring `GET /api/v1/recommendations/{id}/explanation`.
 - **Historical Backtesting & What-If Simulator:** Implement vectorized backtesting metrics (CAGR, Sharpe ratio, max drawdown) and scenario re-optimization for `/api/v1/whatif` and `/recommendations/{id}/backtest`.
-- **Frontend Charting & Live State Wiring:** Replace static placeholders on `Dashboard`, `Explainability`, `Backtesting`, `WhatIf`, and `Profile` with live API calls and interactive charts.
+- **Remaining Frontend Live State Wiring:** Replace static placeholders on `Backtesting`, `WhatIf`, and `Profile` with live API calls.
 - **Monitoring & Observability:** Add Prometheus metrics, Grafana dashboards, and Celery task monitoring under `infrastructure/monitoring/`.
 
 ---

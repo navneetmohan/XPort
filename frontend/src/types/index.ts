@@ -230,3 +230,44 @@ export interface OptimizationStatusResponse {
   created_at?: string | null;
   updated_at?: string | null;
 }
+
+export interface ShapFeatureAttribution {
+  feature: string;
+  display_name: string;
+  feature_value: number;
+  shap_value: number;
+  importance: number;
+  direction: 'positive' | 'negative' | 'neutral';
+}
+
+export interface FeatureImportanceRankItem {
+  rank: number;
+  feature: string;
+  display_name: string;
+  importance: number;
+  direction: 'positive' | 'negative' | 'neutral';
+}
+
+export interface RecommendationExplanationResponse {
+  explanation_id: string;
+  recommendation_id: string;
+  selected_portfolio_id: string;
+  status: string;
+  baseline_value: number;
+  evaluated_score: number;
+  feature_values: Record<string, number>;
+  feature_attributions: ShapFeatureAttribution[];
+  feature_importance_ranking: FeatureImportanceRankItem[];
+  positive_contributions: ShapFeatureAttribution[];
+  negative_contributions: ShapFeatureAttribution[];
+  background_metadata: Record<string, unknown>;
+  technical_explanation: string;
+  investor_explanation: string;
+  explainer_version: string;
+  selected_portfolio?: {
+    portfolio_id: number | string;
+    weights: Record<string, number>;
+    metrics: OptimizationCandidateMetrics;
+  } | null;
+  generated_at?: string | null;
+}

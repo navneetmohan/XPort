@@ -135,3 +135,50 @@ class RecommendationStatusResponse(BaseModel):
     updated_at: Optional[datetime.datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class FeatureAttributionItem(BaseModel):
+    feature: str
+    display_name: str
+    feature_value: float
+    shap_value: float
+    importance: float
+    direction: Literal["positive", "negative", "neutral"]
+
+
+class FeatureImportanceItem(BaseModel):
+    rank: int
+    feature: str
+    display_name: str
+    importance: float
+    direction: Literal["positive", "negative", "neutral"]
+
+
+class SelectedPortfolioContext(BaseModel):
+    portfolio_id: Any
+    weights: Dict[str, float]
+    metrics: Dict[str, Any]
+
+
+class ExplanationResponse(BaseModel):
+    """SHAP feature attribution and rule-based explanation response."""
+
+    explanation_id: str
+    recommendation_id: str
+    selected_portfolio_id: str
+    status: str
+    baseline_value: float
+    evaluated_score: float
+    feature_values: Dict[str, float] = Field(default_factory=dict)
+    feature_attributions: List[FeatureAttributionItem]
+    feature_importance_ranking: List[FeatureImportanceItem] = Field(default_factory=list)
+    positive_contributions: List[FeatureAttributionItem] = Field(default_factory=list)
+    negative_contributions: List[FeatureAttributionItem] = Field(default_factory=list)
+    background_metadata: Dict[str, Any] = Field(default_factory=dict)
+    technical_explanation: str
+    investor_explanation: str
+    explainer_version: str
+    selected_portfolio: Optional[SelectedPortfolioContext] = None
+    generated_at: Optional[datetime.datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
