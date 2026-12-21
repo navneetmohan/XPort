@@ -138,6 +138,16 @@ def run_portfolio_optimization_task(
     pop_size: int = 50,
     generations: int = 50,
     recommendation_id: Optional[str] = None,
+    risk_tolerance: str = "Moderate",
+    investment_horizon: int = 5,
+    investment_amount: float = 100000.0,
+    liquidity_preference: str = "Medium",
+    min_weight: float = 0.0,
+    max_weight: Optional[float] = None,
+    max_volatility: Optional[float] = None,
+    inflation_rate: float = 0.06,
+    risk_free_rate: float = 0.05,
+    seed: int = 42,
 ) -> Dict[str, Any]:
     """
     Celery background task for NSGA-II Multi-Objective Portfolio Optimization.
@@ -148,6 +158,21 @@ def run_portfolio_optimization_task(
     db = SessionLocal()
     rec_repo = RecommendationRepository(db)
 
+    opt_params = {
+        "pop_size": pop_size,
+        "generations": generations,
+        "risk_tolerance": risk_tolerance,
+        "investment_horizon": investment_horizon,
+        "investment_amount": investment_amount,
+        "liquidity_preference": liquidity_preference,
+        "min_weight": min_weight,
+        "max_weight": max_weight,
+        "max_volatility": max_volatility,
+        "inflation_rate": inflation_rate,
+        "risk_free_rate": risk_free_rate,
+        "seed": seed,
+    }
+
     # Ensure recommendation record exists
     if recommendation_id:
         existing = rec_repo.get_by_id_or_task_id(recommendation_id)
@@ -156,6 +181,7 @@ def run_portfolio_optimization_task(
                 symbols={"symbols": symbols or []},
                 task_id=task_id,
                 recommendation_id=recommendation_id,
+                parameters=opt_params,
             )
         rec_repo.update_recommendation(recommendation_id, status="RUNNING")
 
@@ -173,6 +199,16 @@ def run_portfolio_optimization_task(
             symbols=symbols or ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS"],
             pop_size=pop_size,
             generations=generations,
+            risk_free_rate=risk_free_rate,
+            risk_tolerance=risk_tolerance,
+            investment_horizon=investment_horizon,
+            investment_amount=investment_amount,
+            liquidity_preference=liquidity_preference,
+            min_weight=min_weight,
+            max_weight=max_weight,
+            max_volatility=max_volatility,
+            inflation_rate=inflation_rate,
+            seed=seed,
         )
 
         result["task_id"] = task_id

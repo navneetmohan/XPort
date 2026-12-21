@@ -21,6 +21,7 @@ class RecommendationRepository:
         symbols: Dict[str, Any],
         task_id: Optional[str] = None,
         recommendation_id: Optional[str] = None,
+        parameters: Optional[Dict[str, Any]] = None,
     ) -> PortfolioRecommendation:
         """Create a new portfolio recommendation record in PENDING status."""
         rec_id = recommendation_id or str(uuid.uuid4())
@@ -29,6 +30,7 @@ class RecommendationRepository:
             task_id=task_id,
             status="PENDING",
             symbols=symbols,
+            parameters=parameters,
             result_data=None,
         )
         self.db.add(rec)

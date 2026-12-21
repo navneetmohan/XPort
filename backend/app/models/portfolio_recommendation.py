@@ -15,6 +15,7 @@ class PortfolioRecommendation(Base):
     task_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(20), default="PENDING", nullable=False)
     symbols: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    parameters: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     result_data: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     
     created_at: Mapped[datetime.datetime] = mapped_column(

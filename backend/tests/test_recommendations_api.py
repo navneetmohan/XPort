@@ -14,6 +14,11 @@ def test_submit_recommendation_with_payload(mock_task, client: TestClient):
         "symbols": ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS"],
         "pop_size": 20,
         "generations": 20,
+        "risk_tolerance": "Conservative",
+        "investment_horizon": 7,
+        "investment_amount": 500000.0,
+        "min_weight": 0.1,
+        "max_weight": 0.6,
     }
     response = client.post("/api/v1/recommendations", json=payload)
     assert response.status_code == 202
@@ -22,7 +27,22 @@ def test_submit_recommendation_with_payload(mock_task, client: TestClient):
     assert "recommendation_id" in data
     assert data["status"] == "PENDING"
     assert data["symbols"] == ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS"]
+    assert data["parameters"]["risk_tolerance"] == "Conservative"
+    assert data["parameters"]["investment_amount"] == 500000.0
     mock_task.assert_called_once()
+
+
+def test_submit_recommendation_rejects_invalid_bounds(client: TestClient):
+    """Verify invalid min_weight/max_weight returns HTTP 422."""
+    response = client.post(
+        "/api/v1/recommendations",
+        json={
+            "symbols": ["RELIANCE.NS", "TCS.NS"],
+            "min_weight": 0.6,
+            "max_weight": 0.4,
+        },
+    )
+    assert response.status_code == 422
 
 
 def test_get_recommendation_status_endpoint(client: TestClient, db_session: Session):

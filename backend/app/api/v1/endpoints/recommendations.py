@@ -1,7 +1,8 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.health import check_redis_connection
@@ -50,10 +51,31 @@ async def submit_recommendation(
             },
         )
 
-    req = RecommendationRequest(**body)
+    try:
+        req = RecommendationRequest(**body)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=exc.errors(),
+        )
     target_symbols = req.symbols or ["RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "INFY.NS", "ICICIBANK.NS"]
-    pop_size = req.pop_size or 50
-    generations = req.generations or 50
+    pop_size = req.pop_size
+    generations = req.generations
+
+    opt_params = {
+        "pop_size": pop_size,
+        "generations": generations,
+        "risk_tolerance": req.risk_tolerance,
+        "investment_horizon": req.investment_horizon,
+        "investment_amount": req.investment_amount,
+        "liquidity_preference": req.liquidity_preference,
+        "min_weight": req.min_weight,
+        "max_weight": req.max_weight,
+        "max_volatility": req.max_volatility,
+        "inflation_rate": req.inflation_rate,
+        "risk_free_rate": req.risk_free_rate,
+        "seed": req.seed,
+    }
 
     rec_id = str(uuid.uuid4())
     repo = RecommendationRepository(db)
@@ -69,6 +91,16 @@ async def submit_recommendation(
                 pop_size=pop_size,
                 generations=generations,
                 recommendation_id=rec_id,
+                risk_tolerance=req.risk_tolerance,
+                investment_horizon=req.investment_horizon,
+                investment_amount=req.investment_amount,
+                liquidity_preference=req.liquidity_preference,
+                min_weight=req.min_weight,
+                max_weight=req.max_weight,
+                max_volatility=req.max_volatility,
+                inflation_rate=req.inflation_rate,
+                risk_free_rate=req.risk_free_rate,
+                seed=req.seed,
             )
             task_id = task.id
         except Exception:
@@ -82,12 +114,23 @@ async def submit_recommendation(
             pop_size=pop_size,
             generations=generations,
             recommendation_id=rec_id,
+            risk_tolerance=req.risk_tolerance,
+            investment_horizon=req.investment_horizon,
+            investment_amount=req.investment_amount,
+            liquidity_preference=req.liquidity_preference,
+            min_weight=req.min_weight,
+            max_weight=req.max_weight,
+            max_volatility=req.max_volatility,
+            inflation_rate=req.inflation_rate,
+            risk_free_rate=req.risk_free_rate,
+            seed=req.seed,
         )
 
     repo.create_recommendation(
         symbols={"symbols": target_symbols},
         task_id=task_id,
         recommendation_id=rec_id,
+        parameters=opt_params,
     )
 
     return JSONResponse(
@@ -98,6 +141,7 @@ async def submit_recommendation(
             "status": "PENDING",
             "message": "NSGA-II optimization task dispatched to background worker",
             "symbols": target_symbols,
+            "parameters": opt_params,
         },
     )
 
@@ -133,7 +177,10 @@ def get_recommendation_status(task_id: str, db: Session = Depends(get_db)):
         "recommendation_id": rec.id,
         "task_id": rec.task_id,
         "status": rec.status,
+        "parameters": rec.parameters,
         "result_data": rec.result_data,
+        "created_at": rec.created_at.isoformat() if rec.created_at else None,
+        "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
     }
 
 

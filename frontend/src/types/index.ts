@@ -163,3 +163,70 @@ export interface MarketDataRefreshResponse {
   symbols_requested: string[];
 }
 
+
+export interface OptimizationRequestPayload {
+  symbols?: string[];
+  pop_size?: number;
+  generations?: number;
+  risk_tolerance?: RiskTolerance;
+  investment_horizon?: number;
+  investment_amount?: number;
+  liquidity_preference?: 'Low' | 'Medium' | 'High';
+  min_weight?: number;
+  max_weight?: number;
+  inflation_rate?: number;
+}
+
+export interface OptimizationCandidateMetrics {
+  expected_return: number;
+  real_return: number;
+  volatility: number;
+  liquidity_score: number;
+  sharpe_ratio: number;
+  inflation_rate: number;
+}
+
+export interface ParetoPortfolioCandidate {
+  portfolio_id: number;
+  weights: Record<string, number>;
+  allocated_amounts: Record<string, number>;
+  metrics: OptimizationCandidateMetrics;
+  objectives: {
+    neg_expected_return: number;
+    volatility: number;
+    neg_liquidity_score: number;
+  };
+  constraints_satisfied: boolean;
+}
+
+export interface OptimizationResultData {
+  status: string;
+  algorithm?: string;
+  population_size?: number;
+  generations?: number;
+  symbols?: string[];
+  num_solutions?: number;
+  recommended_portfolio_id?: number;
+  pareto_portfolios?: ParetoPortfolioCandidate[];
+  objectives_note?: string;
+  error?: string;
+}
+
+export interface OptimizationSubmitResponse {
+  task_id: string;
+  recommendation_id: string;
+  status: string;
+  message: string;
+  symbols: string[];
+  parameters?: Record<string, unknown>;
+}
+
+export interface OptimizationStatusResponse {
+  recommendation_id: string;
+  task_id?: string | null;
+  status: string;
+  parameters?: Record<string, unknown> | null;
+  result_data?: OptimizationResultData | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}

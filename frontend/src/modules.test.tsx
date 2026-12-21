@@ -11,9 +11,14 @@ import {
   fetchSymbolMarketData,
   fetchSymbolFeatures,
 } from './services/marketDataService';
+import {
+  submitPortfolioOptimization,
+  fetchRecommendationStatus,
+} from './services/recommendationService';
 import { useAuthStore } from './stores/useAuthStore';
 import { useProfileStore } from './stores/useProfileStore';
 import { useMarketDataStore } from './stores/useMarketDataStore';
+import { useRecommendationStore } from './stores/useRecommendationStore';
 
 import { Backtesting } from './pages/Backtesting';
 import { Explainability } from './pages/Explainability';
@@ -143,5 +148,91 @@ describe('Frontend Page Components', () => {
     expect(screen.getAllByText(/Investor Profile/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/What-if/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Sign in/i).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Recommendation Service & Store (Stage 7)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useRecommendationStore.getState().reset();
+  });
+
+  it('recommendationService calls POST /recommendations and GET /recommendations/{id}', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        task_id: 'task-opt-1',
+        recommendation_id: 'rec-opt-1',
+        status: 'PENDING',
+        symbols: ['RELIANCE.NS', 'TCS.NS'],
+      }),
+    }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await submitPortfolioOptimization({ symbols: ['RELIANCE.NS', 'TCS.NS'], risk_tolerance: 'Moderate' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/recommendations',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    await fetchRecommendationStatus('rec-opt-1');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/recommendations/rec-opt-1', expect.any(Object));
+  });
+
+  it('useRecommendationStore polls and stores completed Pareto candidates', async () => {
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          task_id: 'task-1',
+          recommendation_id: 'rec-1',
+          status: 'PENDING',
+          symbols: ['RELIANCE.NS', 'TCS.NS'],
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          recommendation_id: 'rec-1',
+          task_id: 'task-1',
+          status: 'COMPLETED',
+          result_data: {
+            status: 'success',
+            recommended_portfolio_id: 1,
+            num_solutions: 2,
+            pareto_portfolios: [
+              {
+                portfolio_id: 1,
+                weights: { 'RELIANCE.NS': 0.6, 'TCS.NS': 0.4 },
+                allocated_amounts: { 'RELIANCE.NS': 60000, 'TCS.NS': 40000 },
+                metrics: {
+                  expected_return: 0.14,
+                  real_return: 0.08,
+                  volatility: 0.16,
+                  liquidity_score: 0.9,
+                  sharpe_ratio: 0.56,
+                  inflation_rate: 0.06,
+                },
+                objectives: {
+                  neg_expected_return: -0.14,
+                  volatility: 0.16,
+                  neg_liquidity_score: -0.9,
+                },
+                constraints_satisfied: true,
+              },
+            ],
+          },
+        }),
+      } as Response);
+
+    await useRecommendationStore.getState().runOptimization({ symbols: ['RELIANCE.NS', 'TCS.NS'] });
+    const state = useRecommendationStore.getState();
+    expect(state.status).toBe('COMPLETED');
+    expect(state.selectedPortfolioId).toBe(1);
+    expect(state.resultData?.pareto_portfolios?.length).toBe(1);
   });
 });
