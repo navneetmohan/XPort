@@ -1,5 +1,6 @@
 import datetime
 import logging
+import time
 from typing import Any, Dict, List, Optional
 from app.core.celery_app import celery
 from app.db.session import SessionLocal
@@ -154,7 +155,11 @@ def run_portfolio_optimization_task(
     Executes optimization and persists Pareto portfolio results in PostgreSQL.
     """
     task_id = self.request.id if hasattr(self, "request") and self.request else None
-    logger.info(f"Executing run_portfolio_optimization_task: symbols={symbols}, task_id={task_id}")
+    start_time = time.perf_counter()
+    logger.info(
+        f"Starting run_portfolio_optimization_task: recommendation_id={recommendation_id}, "
+        f"task_id={task_id}, symbols={symbols}, pop_size={pop_size}, generations={generations}"
+    )
     db = SessionLocal()
     rec_repo = RecommendationRepository(db)
 
@@ -173,19 +178,35 @@ def run_portfolio_optimization_task(
         "seed": seed,
     }
 
-    # Ensure recommendation record exists
-    if recommendation_id:
-        existing = rec_repo.get_by_id_or_task_id(recommendation_id)
-        if not existing:
-            rec_repo.create_recommendation(
-                symbols={"symbols": symbols or []},
-                task_id=task_id,
-                recommendation_id=recommendation_id,
-                parameters=opt_params,
-            )
-        rec_repo.update_recommendation(recommendation_id, status="RUNNING")
-
     try:
+        # Retrieve existing recommendation created by FastAPI (or create safely if invoked directly)
+        if recommendation_id:
+            existing = rec_repo.get_by_id_or_task_id(recommendation_id)
+            if existing is not None:
+                if existing.status == "COMPLETED" and existing.result_data:
+                    logger.info(
+                        f"Duplicate delivery skipped for completed recommendation_id={recommendation_id}, task_id={task_id}"
+                    )
+                    return existing.result_data
+                rec_repo.update_recommendation(
+                    recommendation_id, status="RUNNING", task_id=task_id
+                )
+            else:
+                rec = rec_repo.get_or_create_recommendation(
+                    symbols={"symbols": symbols or []},
+                    task_id=task_id,
+                    recommendation_id=recommendation_id,
+                    parameters=opt_params,
+                )
+                if rec.status == "COMPLETED" and rec.result_data:
+                    logger.info(
+                        f"Duplicate delivery skipped for completed recommendation_id={recommendation_id}, task_id={task_id}"
+                    )
+                    return rec.result_data
+                rec_repo.update_recommendation(
+                    recommendation_id, status="RUNNING", task_id=task_id
+                )
+
         # First ensure features are generated for symbols if needed
         fe_service = FeatureEngineeringService(db)
         fe_service.generate_features_for_all(symbols=symbols)
@@ -211,11 +232,22 @@ def run_portfolio_optimization_task(
             seed=seed,
         )
 
+        duration_s = round(time.perf_counter() - start_time, 3)
         result["task_id"] = task_id
         result["recommendation_id"] = recommendation_id
+        result["duration_seconds"] = duration_s
+
+        logger.info(
+            f"NSGA-II optimization completed: recommendation_id={recommendation_id}, "
+            f"task_id={task_id}, assets={len(result.get('symbols', []))}, "
+            f"pareto_solutions={result.get('num_solutions', 0)}, duration={duration_s}s"
+        )
 
         if recommendation_id:
             rec_repo.update_recommendation(recommendation_id, status="COMPLETED", result_data=result)
+            logger.info(
+                f"Persisted COMPLETED recommendation_id={recommendation_id} to database."
+            )
             try:
                 from app.services.explainability_service import ExplainabilityService
                 exp_service = ExplainabilityService(db)
@@ -227,10 +259,31 @@ def run_portfolio_optimization_task(
 
         return result
     except Exception as exc:
-        logger.error(f"Error executing run_portfolio_optimization_task: {exc}", exc_info=True)
-        err_res = {"status": "FAILED", "error": str(exc), "task_id": task_id}
+        duration_s = round(time.perf_counter() - start_time, 3)
+        logger.error(
+            f"Error executing run_portfolio_optimization_task "
+            f"(recommendation_id={recommendation_id}, task_id={task_id}, duration={duration_s}s): {exc}",
+            exc_info=True,
+        )
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        err_res = {
+            "status": "FAILED",
+            "error": str(exc),
+            "task_id": task_id,
+            "recommendation_id": recommendation_id,
+            "duration_seconds": duration_s,
+        }
         if recommendation_id:
-            rec_repo.update_recommendation(recommendation_id, status="FAILED", result_data=err_res)
+            try:
+                rec_repo.update_recommendation(recommendation_id, status="FAILED", result_data=err_res)
+                logger.info(f"Persisted FAILED status for recommendation_id={recommendation_id}.")
+            except Exception as persist_exc:
+                logger.error(
+                    f"Failed to persist FAILED status for recommendation_id={recommendation_id}: {persist_exc}"
+                )
         return err_res
     finally:
         db.close()

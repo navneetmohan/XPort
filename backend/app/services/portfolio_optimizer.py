@@ -209,6 +209,11 @@ class PortfolioOptimizer:
         if len(returns_df) < 5:
             raise ValueError(f"Insufficient overlapping return data for symbols {available_symbols}.")
 
+        logger.info(
+            f"NSGA-II prepare_data: assets={len(available_symbols)}, "
+            f"observations={len(returns_df)}, symbols={available_symbols}"
+        )
+
         # Annualized metrics (assuming 252 trading days/year)
         daily_mean_returns = returns_df.mean().values.astype(float)
         expected_returns = daily_mean_returns * 252.0

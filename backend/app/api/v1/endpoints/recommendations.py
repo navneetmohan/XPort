@@ -113,6 +113,14 @@ async def submit_recommendation(
     rec_id = str(uuid.uuid4())
     repo = RecommendationRepository(db)
 
+    # Persist PENDING record BEFORE dispatching task so Celery worker never races or duplicates insert
+    repo.create_recommendation(
+        symbols={"symbols": target_symbols},
+        task_id=None,
+        recommendation_id=rec_id,
+        parameters=opt_params,
+    )
+
     task_id = None
     is_eager = getattr(celery.conf, "task_always_eager", False)
     redis_available = is_eager or check_redis_connection()
@@ -159,12 +167,7 @@ async def submit_recommendation(
             seed=req.seed,
         )
 
-    repo.create_recommendation(
-        symbols={"symbols": target_symbols},
-        task_id=task_id,
-        recommendation_id=rec_id,
-        parameters=opt_params,
-    )
+    repo.set_task_id(rec_id, task_id)
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,

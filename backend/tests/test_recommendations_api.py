@@ -96,3 +96,95 @@ def test_run_portfolio_optimization_celery_task(mock_session_local, db_session: 
     assert stored_rec is not None
     assert stored_rec.status == "COMPLETED"
     assert stored_rec.result_data["num_solutions"] > 0
+
+
+def test_end_to_end_recommendation_lifecycle_no_duplicate_insert(
+    client: TestClient, db_session: Session, populated_market_data
+):
+    """
+    Regression test for duplicate primary-key violation:
+    1. FastAPI creates exactly one PENDING record before dispatching Celery.
+    2. Celery updates the existing record (RUNNING -> COMPLETED) instead of inserting a duplicate.
+    3. Duplicate task delivery does not create duplicate rows or fail.
+    4. Persisted Pareto results are retrievable via GET and satisfy weight constraints.
+    """
+    from sqlalchemy import func, select
+    from app.models.portfolio_recommendation import PortfolioRecommendation
+
+    payload = {
+        "symbols": populated_market_data,
+        "pop_size": 20,
+        "generations": 20,
+        "risk_tolerance": "Moderate",
+    }
+
+    with patch("app.core.tasks.SessionLocal", return_value=db_session), patch.object(
+        db_session, "close", lambda: None
+    ):
+        # Step 1: Submit via FastAPI (executes eagerly via Celery test config)
+        post_res = client.post("/api/v1/recommendations", json=payload)
+        assert post_res.status_code == 202
+        rec_id = post_res.json()["recommendation_id"]
+
+        # Verify exactly one record exists in DB
+        count = db_session.scalar(
+            select(func.count()).select_from(PortfolioRecommendation).where(
+                PortfolioRecommendation.id == rec_id
+            )
+        )
+        assert count == 1
+
+        # Step 2: Simulate duplicate Celery task delivery with the same recommendation_id
+        dup_res = run_portfolio_optimization_task(
+            symbols=populated_market_data,
+            pop_size=20,
+            generations=20,
+            recommendation_id=rec_id,
+        )
+        assert dup_res["status"] == "success"
+
+        count_after_dup = db_session.scalar(
+            select(func.count()).select_from(PortfolioRecommendation).where(
+                PortfolioRecommendation.id == rec_id
+            )
+        )
+        assert count_after_dup == 1
+
+    # Step 3: Retrieve persisted result via GET endpoint
+    get_res = client.get(f"/api/v1/recommendations/{rec_id}")
+    assert get_res.status_code == 200
+    body = get_res.json()
+    assert body["status"] == "COMPLETED"
+    pareto = body["result_data"]["pareto_portfolios"]
+    assert len(pareto) >= 1
+    for port in pareto:
+        weights = port["weights"]
+        assert all(w >= 0.0 for w in weights.values())
+        assert abs(sum(weights.values()) - 1.0) <= 1e-3
+
+
+def test_optimization_failure_marks_record_failed(db_session: Session):
+    """Verify optimization exceptions roll back cleanly and mark existing record as FAILED."""
+    repo = RecommendationRepository(db_session)
+    rec = repo.create_recommendation(
+        symbols={"symbols": ["NON_EXISTENT_1.NS", "NON_EXISTENT_2.NS"]},
+        recommendation_id="rec-fail-test-1",
+    )
+    assert rec.status == "PENDING"
+
+    with patch("app.core.tasks.SessionLocal", return_value=db_session), patch.object(
+        db_session, "close", lambda: None
+    ):
+        err_res = run_portfolio_optimization_task(
+            symbols=["NON_EXISTENT_1.NS", "NON_EXISTENT_2.NS"],
+            pop_size=20,
+            generations=20,
+            recommendation_id="rec-fail-test-1",
+        )
+
+    assert err_res["status"] == "FAILED"
+    assert "error" in err_res
+    stored = repo.get_by_id_or_task_id("rec-fail-test-1")
+    assert stored is not None
+    assert stored.status == "FAILED"
+    assert stored.result_data["status"] == "FAILED"
