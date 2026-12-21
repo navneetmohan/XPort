@@ -182,3 +182,98 @@ class ExplanationResponse(BaseModel):
     generated_at: Optional[datetime.datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class BacktestCreateRequest(BaseModel):
+    """Payload for submitting a historical portfolio backtest."""
+
+    portfolio_id: Optional[int] = Field(
+        default=None,
+        description="Pareto portfolio_id to backtest. Defaults to recommended_portfolio_id.",
+    )
+    start_date: datetime.date = Field(..., description="Backtest start date (YYYY-MM-DD).")
+    end_date: datetime.date = Field(..., description="Backtest end date (YYYY-MM-DD).")
+    initial_investment: float = Field(default=100000.0, gt=0, description="Initial capital.")
+    benchmark_symbol: Optional[str] = Field(
+        default="NIFTYBEES.NS",
+        description="Optional benchmark symbol for comparison.",
+    )
+    transaction_cost: float = Field(
+        default=0.001,
+        ge=0.0,
+        lt=0.5,
+        description="Fractional transaction cost per trade (e.g., 0.001 = 0.1%).",
+    )
+    rebalancing_frequency: Literal["none", "monthly", "quarterly"] = Field(
+        default="none",
+        description="Rebalancing schedule: 'none' (buy-and-hold), 'monthly', or 'quarterly'.",
+    )
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> "BacktestCreateRequest":
+        if self.start_date >= self.end_date:
+            raise ValueError("start_date must be strictly before end_date.")
+        return self
+
+
+class BacktestResponse(BaseModel):
+    """Historical backtest status and performance metrics response."""
+
+    backtest_id: str
+    recommendation_id: str
+    selected_portfolio_id: str
+    task_id: Optional[str] = None
+    status: str
+    start_date: datetime.date
+    end_date: datetime.date
+    initial_investment: float
+    final_portfolio_value: Optional[float] = None
+    total_return: Optional[float] = None
+    cagr: Optional[float] = None
+    annualized_volatility: Optional[float] = None
+    sharpe_ratio: Optional[float] = None
+    sortino_ratio: Optional[float] = None
+    max_drawdown: Optional[float] = None
+    benchmark_symbol: Optional[str] = None
+    benchmark_metrics: Optional[Dict[str, Any]] = None
+    transaction_cost: float
+    rebalancing_frequency: str
+    evaluation_mode: str = "historical_in_sample"
+    additional_metrics: Optional[Dict[str, Any]] = None
+    portfolio_value_history: Optional[List[Dict[str, Any]]] = None
+    daily_returns: Optional[List[Dict[str, Any]]] = None
+    error_message: Optional[str] = None
+    created_at: Optional[datetime.datetime] = None
+    updated_at: Optional[datetime.datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WhatIfCreateRequest(BaseModel):
+    """Payload for submitting an isolated What-If NSGA-II scenario."""
+
+    scenario_name: str = Field(..., min_length=1, max_length=120, description="Scenario label.")
+    modified_parameters: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Modified investor/optimizer parameters to test.",
+    )
+
+
+class WhatIfScenarioResponse(BaseModel):
+    """What-If scenario status, optimization results, and comparison to parent."""
+
+    scenario_id: str
+    parent_recommendation_id: str
+    task_id: Optional[str] = None
+    scenario_name: str
+    status: str
+    original_parameters: Optional[Dict[str, Any]] = None
+    modified_parameters: Optional[Dict[str, Any]] = None
+    optimization_result: Optional[Dict[str, Any]] = None
+    selected_portfolio_id: Optional[int] = None
+    comparison: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+    created_at: Optional[datetime.datetime] = None
+    updated_at: Optional[datetime.datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

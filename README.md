@@ -260,7 +260,7 @@ npm run dev                # Starts Vite dev server on http://localhost:5173
 5. **Portfolio Optimization using NSGA-II *(Partially Implemented)*:** `POST /api/v1/recommendations` dispatches `run_portfolio_optimization_task` to optimize 3 objectives (return, volatility, liquidity) via `pymoo` NSGA-II.
 6. **SHAP-Based Explanation Generation *(Implemented – Stage 8)*:** `ExplainabilityService` uses `shap.KernelExplainer` over a deterministic portfolio evaluation scoring function (`PortfolioEvaluationModel`) and a leakage-free historical background dataset (`BackgroundDatasetBuilder`), paired with an independent `RuleBasedExplainer` to generate technical and investor-friendly explanations persisted in `explainability_results` and served via `GET /api/v1/recommendations/{id}/explanation`.
 7. **Storage of Recommendation Results *(Implemented)*:** Pareto front results are stored as JSON in `portfolio_recommendations` and retrieved via `GET /api/v1/recommendations/{task_id}`.
-8. **Portfolio Visualization & Scenario Analysis *(Partially Implemented / Planned)*:** Market data, technical indicator inspection, interactive Pareto frontier visualization, and SHAP explainability (`Explainability.tsx`) are live; historical backtesting and what-if simulations remain placeholders.
+8. **Portfolio Visualization & Scenario Analysis *(Implemented – Stage 9)*:** Market data, technical indicator inspection, interactive Pareto frontier visualization, SHAP explainability (`Explainability.tsx`), historical backtesting (`Backtesting.tsx`), and What-If scenario simulation (`WhatIf.tsx`) are live.
 
 ---
 
@@ -275,13 +275,29 @@ npm run dev                # Starts Vite dev server on http://localhost:5173
 
 ---
 
+## 8.2 Stage 9: Historical Backtesting & What-If Simulation
+
+- **Historical Backtesting (`BacktestingService`, `backtest_results`, migration `0007_add_backtest_whatif`):**
+  - Evaluates a selected Pareto-optimal portfolio over a user-configured `[start_date, end_date]` window using aligned historical `MarketData` prices (`adj_close` with fallback to `close`).
+  - **Metrics:** Final portfolio value, total return, CAGR, annualized volatility, Sharpe ratio (safe handling for zero volatility), Sortino ratio, downside deviation, maximum drawdown, daily return series, and portfolio value trajectory.
+  - **Rebalancing & Transaction Costs:** Supports `"none"` (buy-and-hold with natural weight drift), `"monthly"`, and `"quarterly"` rebalancing on the first trading day of each new period, deducting configurable fractional transaction costs (`turnover * current_value * transaction_cost`) on entry and rebalancing trades. Does not model Indian statutory taxes (STT/GST/stamp duty) or market-impact slippage.
+  - **Benchmark Comparison:** Optionally compares against a configurable benchmark (default `NIFTYBEES.NS`) over the exact same evaluation dates; gracefully marks benchmark unavailable if market data is missing.
+  - **Look-Ahead Bias Prevention & Labeling:** Explicitly labels runs as `evaluation_mode="historical_in_sample"` because fixed Pareto weights are evaluated over a historical window; does not claim out-of-sample predictive validation.
+  - **API & Async:** `POST /api/v1/recommendations/{id}/backtest` (`202 Accepted` via `run_backtest_task`), `GET /api/v1/recommendations/{id}/backtest`, and `GET /api/v1/recommendations/{id}/backtest/{backtest_id}`.
+- **What-If Simulation (`WhatIfService`, `whatif_scenarios`, migration `0007_add_backtest_whatif`):**
+  - Validates modified `RecommendationRequest` parameters (`risk_tolerance`, `investment_horizon`, `investment_amount`, `liquidity_preference`, `min_weight`, `max_weight`, `max_volatility`, `inflation_rate`, `risk_free_rate`, `pop_size`, `generations`, `seed`) and re-runs `PortfolioOptimizer` (NSGA-II) asynchronously via `run_whatif_scenario_task`.
+  - **Isolation:** Scenarios are stored independently in `whatif_scenarios` linked via `parent_recommendation_id`; parent recommendations, Pareto sets, and SHAP explanations are never mutated.
+  - **API:** `POST /api/v1/recommendations/{id}/whatif` (`202 Accepted`), `GET /api/v1/recommendations/{id}/whatif`, `GET /api/v1/recommendations/{id}/whatif/{scenario_id}`, and `DELETE /api/v1/recommendations/{id}/whatif/{scenario_id}`.
+- **Frontend:** [Backtesting.tsx](frontend/src/pages/Backtesting.tsx) (`useBacktestingStore`) and [WhatIf.tsx](frontend/src/pages/WhatIf.tsx) (`useWhatIfStore`) provide configuration controls, polling, KPI cards, Recharts visualizations, and saved run/scenario history.
+
+---
+
 ## 9. Future Development
 
 Based on the actual gaps in the current repository, the remaining milestones are:
 - **Authentication & User Profile Persistence:** Implement `users` and `investor_profiles` SQLAlchemy models, Alembic migrations, Google OAuth 2.0 / JWT auth, and CRUD endpoints under `/api/v1/profiles`.
 - **Full 5-Objective NSGA-II Formulation:** Extend `PortfolioOptimizer` to include tax impact, inflation-adjusted purchasing power, and investor-specific constraints from persisted profiles.
-- **Historical Backtesting & What-If Simulator:** Implement vectorized backtesting metrics (CAGR, Sharpe ratio, max drawdown) and scenario re-optimization for `/api/v1/whatif` and `/recommendations/{id}/backtest`.
-- **Remaining Frontend Live State Wiring:** Replace static placeholders on `Backtesting`, `WhatIf`, and `Profile` with live API calls.
+- **Walk-Forward Out-of-Sample Backtesting & Indian Tax/Brokerage Modeling:** Extend `BacktestingService` with rolling walk-forward re-optimization and statutory cost modeling.
 - **Monitoring & Observability:** Add Prometheus metrics, Grafana dashboards, and Celery task monitoring under `infrastructure/monitoring/`.
 
 ---

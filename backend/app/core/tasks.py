@@ -262,3 +262,52 @@ def generate_portfolio_explanation_task(
         return {"status": "FAILED", "error": str(exc), "recommendation_id": recommendation_id}
     finally:
         db.close()
+
+
+@celery.task(name="app.core.tasks.run_backtest_task", bind=True)
+def run_backtest_task(self, backtest_id: str) -> Dict[str, Any]:
+    """
+    Celery background task for executing a persisted historical portfolio backtest.
+    """
+    logger.info(f"Executing run_backtest_task: backtest_id={backtest_id}")
+    db = SessionLocal()
+    try:
+        from app.services.backtesting_service import BacktestingService
+        service = BacktestingService(db)
+        bt = service.execute_backtest(backtest_id)
+        return {
+            "backtest_id": bt.id,
+            "recommendation_id": bt.recommendation_id,
+            "status": bt.status,
+            "total_return": bt.total_return,
+            "cagr": bt.cagr,
+        }
+    except Exception as exc:
+        logger.error(f"Error executing run_backtest_task {backtest_id}: {exc}", exc_info=True)
+        return {"backtest_id": backtest_id, "status": "FAILED", "error": str(exc)}
+    finally:
+        db.close()
+
+
+@celery.task(name="app.core.tasks.run_whatif_scenario_task", bind=True)
+def run_whatif_scenario_task(self, scenario_id: str) -> Dict[str, Any]:
+    """
+    Celery background task for executing an isolated What-If NSGA-II scenario.
+    """
+    logger.info(f"Executing run_whatif_scenario_task: scenario_id={scenario_id}")
+    db = SessionLocal()
+    try:
+        from app.services.whatif_service import WhatIfService
+        service = WhatIfService(db)
+        scen = service.execute_scenario(scenario_id)
+        return {
+            "scenario_id": scen.id,
+            "parent_recommendation_id": scen.parent_recommendation_id,
+            "status": scen.status,
+            "selected_portfolio_id": scen.selected_portfolio_id,
+        }
+    except Exception as exc:
+        logger.error(f"Error executing run_whatif_scenario_task {scenario_id}: {exc}", exc_info=True)
+        return {"scenario_id": scenario_id, "status": "FAILED", "error": str(exc)}
+    finally:
+        db.close()
